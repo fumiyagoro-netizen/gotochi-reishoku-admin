@@ -6,16 +6,20 @@ import { maskEntryPrivateFields } from "@/lib/entry-privacy";
 import { EntryDetail } from "@/components/entry-detail";
 import { GRAND_PRIX_TITLE } from "@/lib/prize-shared";
 import { invoiceStatusOf } from "@/lib/invoice-status-shared";
+import { resolveAwardYear } from "@/lib/award";
+import { contextFromDetailParams, entryDetailQuery, entryListBack, entryNeighbors } from "@/lib/entry-nav";
 
 // ブラウザタブの名前（layout の template で「| ご当地冷凍食品大賞」が付く）
 export const metadata = { title: "エントリー詳細" };
 
 interface Props {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function EntryDetailPage({ params }: Props) {
+export default async function EntryDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
+  const query = await searchParams;
   const entryId = parseInt(id);
   const entry = await prisma.entry.findUnique({
     where: { id: entryId },
@@ -64,12 +68,28 @@ export default async function EntryDetailPage({ params }: Props) {
   // regardless of what the UI renders — so the plaintext must never reach
   // the client component for viewer. Compute the masked display value here
   // and pass that instead. See src/lib/entry-privacy.ts.
+  // 前へ／次へ。開いた一覧（from）と絞り込みを URL から読み、同じ条件・並び順で前後を決める（src/lib/entry-nav.ts）
+  const ctx = contextFromDetailParams(query, perms.canSeeInvoiceStatus);
+  const year = await resolveAwardYear(typeof query.year === "string" ? query.year : undefined);
+  const neighbors = await entryNeighbors(ctx, entryId, entry.awardId);
+  const detailQuery = entryDetailQuery(ctx, year);
+  const nav = {
+    prevHref: neighbors.prevId ? `/entries/${neighbors.prevId}${detailQuery}` : null,
+    nextHref: neighbors.nextId ? `/entries/${neighbors.nextId}${detailQuery}` : null,
+    position: neighbors.position,
+    total: neighbors.total,
+    back: entryListBack(ctx, year, neighbors.position),
+  };
+
   const visibleEntry = perms.canSeePrivateInfo
     ? entry
     : maskEntryPrivateFields(entry);
 
   return (
     <EntryDetail
+      // 次へで別の商品に移ったら、編集中の内容や選択状態を前の商品から持ち越さない
+      key={entry.id}
+      nav={nav}
       entry={visibleEntry}
       comments={comments.map((c) => ({
         id: c.id,

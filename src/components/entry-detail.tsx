@@ -16,11 +16,11 @@ import { PageContainer, PageHeader } from "@/components/ui/page";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge, GrandPrixBadge, InvoiceStatusBadge, PrizeBadge } from "@/components/ui/badge";
 import type { InvoiceStatus } from "@/lib/invoice-status-shared";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field-controls";
 import { KeyValue, KeyValueList } from "@/components/ui/key-value";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
-import { Pencil, Trophy } from "@/components/ui/icons";
+import { ChevronLeft, ChevronRight, Pencil, Trophy } from "@/components/ui/icons";
 import { EntryPhotos } from "./entry-photos";
 import { InvoiceMarkButton } from "./invoice-mark-button";
 
@@ -67,6 +67,7 @@ export function EntryDetail({
   currentUserId,
   grandPrix = false,
   invoice,
+  nav,
 }: {
   entry: EntryData;
   comments: EntryCommentData[];
@@ -75,6 +76,15 @@ export function EntryDetail({
   grandPrix?: boolean;
   /** 請求状況。canSeeInvoiceStatus の人にだけサーバーが渡す（src/app/entries/[id]/page.tsx） */
   invoice?: { status: InvoiceStatus | null; latestId: number | null; manual: boolean };
+  /** 前へ／次へと戻り先。開いた一覧と同じ並び順（src/lib/entry-nav.ts、src/app/entries/[id]/page.tsx） */
+  nav: {
+    prevHref: string | null;
+    nextHref: string | null;
+    /** 一覧の中で何番目か。審査状況などを変えて一覧の条件から外れたら null */
+    position: number | null;
+    total: number;
+    back: { href: string; label: string };
+  };
 }) {
   const [entry, setEntry] = useState(initialEntry);
   const [editing, setEditing] = useState(false);
@@ -135,8 +145,8 @@ export function EntryDetail({
       {/* 編集中は保存・キャンセルを下の StickyActionBar に出すので actions は空にする */}
       <PageHeader
         title="エントリー詳細"
-        backHref="/entries"
-        backLabel="エントリー一覧に戻る"
+        backHref={nav.back.href}
+        backLabel={nav.back.label}
         actions={
           editing ? undefined : (
             <>
@@ -370,6 +380,41 @@ export function EntryDetail({
           </div>
         )}
       </div>
+
+      {/* 前へ／次へ。下に固定して、スクロールしたままでも次の商品へ進めるようにする。
+          編集中は出さない（保存していない編集を残したまま別の商品へ移らないように） */}
+      {!editing && (nav.prevHref || nav.nextHref) && (
+        <StickyActionBar
+          start={
+            nav.position ? (
+              <span className="text-caption tabular-nums text-ink-muted">
+                {nav.position} / {nav.total}件
+              </span>
+            ) : (
+              <span className="text-caption text-ink-subtle">一覧の条件から外れた商品です</span>
+            )
+          }
+        >
+          {nav.prevHref ? (
+            <ButtonLink href={nav.prevHref} icon={<ChevronLeft />}>
+              前へ
+            </ButtonLink>
+          ) : (
+            <Button icon={<ChevronLeft />} disabled>
+              前へ
+            </Button>
+          )}
+          {nav.nextHref ? (
+            <ButtonLink href={nav.nextHref} variant="primary" iconRight={<ChevronRight />}>
+              次へ
+            </ButtonLink>
+          ) : (
+            <Button variant="primary" iconRight={<ChevronRight />} disabled>
+              次へ
+            </Button>
+          )}
+        </StickyActionBar>
+      )}
 
       {/* 編集中の保存・キャンセル。#entry-detail の外に置いて PDF に写さない */}
       {editing && (

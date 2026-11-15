@@ -8,6 +8,7 @@ import { Table, Th, Td, Tr, Thumb } from "@/components/ui/table";
 import { Badge, GrandPrixBadge, PrizeBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
+import { awardsContext, compareAwards, entryDetailQuery, entryListWhere } from "@/lib/entry-nav";
 import { Trophy } from "@/components/ui/icons";
 
 export const dynamic = "force-dynamic";
@@ -22,13 +23,6 @@ interface Props {
   }>;
 }
 
-const PRIZE_ORDER: Record<string, number> = {
-  最高金賞: 1,
-  金賞: 2,
-  銀賞: 3,
-  銅賞: 4,
-};
-
 const PAGE_SIZE = 20;
 
 // 表内リンク。Td primary の font-medium を引き継ぎ、色だけアクセントにする
@@ -37,24 +31,22 @@ const LINK_CLASS =
 
 export default async function AwardsPage({ searchParams }: Props) {
   const params = await searchParams;
-  const prizeFilter = params.prize || "";
+  // 絞り込み条件と並び順は詳細の「前へ／次へ」と共通（src/lib/entry-nav.ts）
+  const ctx = awardsContext(params);
+  const prizeFilter = ctx.prize;
   const page = Math.max(1, parseInt(params.page || "1"));
   const awardId = await resolveAwardId(params.year);
   const year = await resolveAwardYear(params.year);
   const yearParam = year ? `&year=${year}` : "";
 
-  const where = {
-    AND: [
-      awardId ? { awardId } : {},
-      { prizeLevel: prizeFilter ? prizeFilter : { not: "" } },
-    ],
-  };
+  const where = { AND: [awardId ? { awardId } : {}, ...entryListWhere(ctx)] };
+  const detailQuery = entryDetailQuery(ctx, year);
 
-  const [entries, total, prizeCounts] = await Promise.all([
+  // 賞の順は DB で並べられないので、条件に合う受賞を全部読んで並べてからページを切り出す
+  // （1年度の受賞は100件ほど）。以前はページごとに並べていたので、ページをまたぐと賞の順が崩れていた
+  const [allEntries, prizeCounts] = await Promise.all([
     prisma.entry.findMany({
       where,
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
       include: {
         images: {
           where: { imageType: "main" },
@@ -63,7 +55,6 @@ export default async function AwardsPage({ searchParams }: Props) {
         titles: { where: { name: GRAND_PRIX_TITLE }, select: { id: true } },
       },
     }),
-    prisma.entry.count({ where }),
     prisma.entry.groupBy({
       by: ["prizeLevel"],
       where: {
@@ -76,13 +67,11 @@ export default async function AwardsPage({ searchParams }: Props) {
     }),
   ]);
 
-  // Sort entries by prize level order
-  const sortedEntries = [...entries].sort((a, b) => {
-    const orderA = PRIZE_ORDER[a.prizeLevel] || 99;
-    const orderB = PRIZE_ORDER[b.prizeLevel] || 99;
-    // 同じ賞の中ではグランプリを先頭に
-    return orderA - orderB || b.titles.length - a.titles.length;
-  });
+  const total = allEntries.length;
+  const sortedEntries = allEntries
+    .map((e) => ({ ...e, grandPrix: e.titles.length > 0 }))
+    .sort(compareAwards)
+    .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const totalAwarded = prizeCounts.reduce((sum, pc) => sum + pc._count.id, 0);
@@ -147,7 +136,7 @@ export default async function AwardsPage({ searchParams }: Props) {
               </Td>
               <Td primary>
                 <Link
-                  href={`/entries/${entry.id}${year ? `?year=${year}` : ""}`}
+                  href={`/entries/${entry.id}${detailQuery}`}
                   className={LINK_CLASS}
                 >
                   {entry.productName}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ItemArrivalBadge } from "@/components/item-arrival-selector";
 import { REVIEW_LABELS, REVIEW_BADGE_CLASS, isReviewStatus } from "@/lib/review-status-shared";
 import { isPrizeLevel } from "@/lib/prize-shared";
+import { ENTRY_LIST_ORDER, entryDetailQuery, entryListWhere, reviewsContext } from "@/lib/entry-nav";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { FilterGroup, FilterTile } from "@/components/ui/filter-tile";
 import { Table, Th, Td, Tr, Thumb } from "@/components/ui/table";
@@ -59,29 +60,16 @@ const LINK_CLASS =
 
 export default async function ReviewsPage({ searchParams }: Props) {
   const params = await searchParams;
-  const statusFilter = params.status || "first_passed";
-  const arrivalFilter = params.arrival || "";
+  // 絞り込み条件と並び順は詳細の「前へ／次へ」と共通（src/lib/entry-nav.ts）
+  const ctx = reviewsContext(params);
+  const { status: statusFilter, arrival: arrivalFilter } = ctx;
   const page = Math.max(1, parseInt(params.page || "1"));
   const awardId = await resolveAwardId(params.year);
   const year = await resolveAwardYear(params.year);
   const yearParam = year ? `&year=${year}` : "";
 
-  // Use "contains" to match comma-separated values
-  const where = {
-    AND: [
-      awardId ? { awardId } : {},
-      statusFilter
-        ? { reviewStatus: { contains: statusFilter } }
-        : { reviewStatus: { not: "" } },
-      arrivalFilter === "second_arrived"
-        ? { itemArrivalStatus: { contains: "second_arrived" } }
-        : arrivalFilter === "final_arrived"
-          ? { itemArrivalStatus: { contains: "final_arrived" } }
-          : arrivalFilter === "not_arrived"
-            ? { itemArrivalStatus: "" }
-            : {},
-    ],
-  };
+  const where = { AND: [awardId ? { awardId } : {}, ...entryListWhere(ctx)] };
+  const detailQuery = entryDetailQuery(ctx, year);
 
   const awardWhere = awardId ? { awardId } : {};
   const [
@@ -98,7 +86,7 @@ export default async function ReviewsPage({ searchParams }: Props) {
       where,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      orderBy: { answeredAt: "desc" },
+      orderBy: ENTRY_LIST_ORDER,
       include: {
         images: {
           where: { imageType: "main" },
@@ -241,7 +229,7 @@ export default async function ReviewsPage({ searchParams }: Props) {
                 </Td>
                 <Td primary>
                   <Link
-                    href={`/entries/${entry.id}${year ? `?year=${year}` : ""}`}
+                    href={`/entries/${entry.id}${detailQuery}`}
                     className={LINK_CLASS}
                   >
                     {entry.productName}

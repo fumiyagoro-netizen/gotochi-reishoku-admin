@@ -57,11 +57,12 @@ const LINK_CLASS =
 
 export function EntryTable({
   entries,
-  year,
+  detailQuery,
   filtered = false,
 }: {
   entries: EntryRow[];
-  year: number | null;
+  /** 詳細へのリンクに付ける「?year=…&from=entries&…」（詳細の前へ／次へ用 — src/lib/entry-nav.ts） */
+  detailQuery: string;
   /** 検索・カテゴリで絞り込み中か（空状態の説明文を「未登録」と「該当なし」で分けるためだけに使う） */
   filtered?: boolean;
 }) {
@@ -360,7 +361,7 @@ export function EntryTable({
             <Thumb src={entry.images[0] ? `/api/images/${entry.images[0].id}` : undefined} alt="" />
             <div className="min-w-0 flex-1 space-y-1.5">
               <div>
-                <Link href={`/entries/${entry.id}${year ? `?year=${year}` : ""}`} className={cn(LINK_CLASS, "font-medium")}>
+                <Link href={`/entries/${entry.id}${detailQuery}`} className={cn(LINK_CLASS, "font-medium")}>
                   {entry.productName}
                 </Link>
                 <p className="text-caption text-ink-muted">
@@ -433,7 +434,7 @@ export function EntryTable({
                 <Td primary>
                   <div className="flex items-center gap-2">
                     <Link
-                      href={`/entries/${entry.id}${year ? `?year=${year}` : ""}`}
+                      href={`/entries/${entry.id}${detailQuery}`}
                       className={LINK_CLASS}
                     >
                       {entry.productName}

@@ -2,12 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { resolveAwardId, resolveAwardYear } from "@/lib/award";
 import { getCurrentRole, getPermissions } from "@/lib/role";
 import { stripEntryPrivateFields } from "@/lib/entry-privacy";
-import {
-  INVOICE_STATUSES,
-  invoiceStatusOf,
-  invoiceStatusWhere,
-  isInvoiceStatus,
-} from "@/lib/invoice-status-shared";
+import { INVOICE_STATUSES, invoiceStatusOf } from "@/lib/invoice-status-shared";
+import { ENTRY_LIST_ORDER, entriesContext, entryDetailQuery, entryListWhere } from "@/lib/entry-nav";
 import { EntryTable } from "@/components/entry-table";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -34,41 +30,23 @@ const PAGE_SIZE = 20;
 
 export default async function EntriesPage({ searchParams }: Props) {
   const params = await searchParams;
-  const q = params.q || "";
-  const category = params.category || "";
   const page = Math.max(1, parseInt(params.page || "1"));
   const awardId = await resolveAwardId(params.year);
   const year = await resolveAwardYear(params.year);
   const yearParam = year ? `&year=${year}` : "";
   const role = await getCurrentRole();
   const perms = getPermissions(role);
-  // 請求状況の絞り込みは見える人（管理者）だけ。他の役割では URL に付いていても無視する
-  const invoice =
-    perms.canSeeInvoiceStatus && params.invoice && isInvoiceStatus(params.invoice) ? params.invoice : "";
+  // 絞り込み条件と並び順は詳細の「前へ／次へ」と共通（src/lib/entry-nav.ts）。
+  // 請求状況の絞り込みは見える人（管理者）だけで、他の役割では URL に付いていても無視する
+  const ctx = entriesContext(params, perms.canSeeInvoiceStatus);
+  const { q, category, invoice } = ctx;
 
-  const where = {
-    AND: [
-      awardId ? { awardId } : {},
-      q
-        ? {
-            OR: [
-              { companyName: { contains: q } },
-              { productName: { contains: q } },
-              { contactLastName: { contains: q } },
-              { contactFirstName: { contains: q } },
-              { email: { contains: q } },
-            ],
-          }
-        : {},
-      category ? { productCategory: category } : {},
-      invoice ? invoiceStatusWhere(invoice) : {},
-    ],
-  };
+  const where = { AND: [awardId ? { awardId } : {}, ...entryListWhere(ctx)] };
 
   const [entries, total, categories] = await Promise.all([
     prisma.entry.findMany({
       where,
-      orderBy: { answeredAt: "desc" },
+      orderBy: ENTRY_LIST_ORDER,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       include: {
@@ -202,7 +180,7 @@ export default async function EntriesPage({ searchParams }: Props) {
       </PageHeader>
 
       {/* Entry Table with checkboxes */}
-      <EntryTable entries={visibleEntries} year={year} filtered={filtered} />
+      <EntryTable entries={visibleEntries} detailQuery={entryDetailQuery(ctx, year)} filtered={filtered} />
 
       {/* Pagination */}
       <Pagination
