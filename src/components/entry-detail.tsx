@@ -9,6 +9,8 @@ import { PrizeSelector } from "./prize-selector";
 import { ReviewStatusSelector, ReviewBadge } from "./review-status-selector";
 import { ItemArrivalSelector, ItemArrivalBadge } from "./item-arrival-selector";
 import { EntryComments, type EntryCommentData } from "./entry-comments";
+import { EntryScore } from "./entry-score";
+import type { EntryScoreData } from "@/lib/entry-score-shared";
 import { useRole } from "@/lib/role-context";
 import { isPrizeLevel } from "@/lib/prize-shared";
 import type { EntryPhoto } from "@/lib/entry-photos-shared";
@@ -65,6 +67,7 @@ export function EntryDetail({
   entry: initialEntry,
   comments,
   currentUserId,
+  score,
   grandPrix = false,
   invoice,
   nav,
@@ -72,6 +75,8 @@ export function EntryDetail({
   entry: EntryData;
   comments: EntryCommentData[];
   currentUserId?: number;
+  /** 採点表（未採点なら null）。src/lib/entry-score-shared.ts */
+  score: EntryScoreData | null;
   /** グランプリ（称号）が付いているか */
   grandPrix?: boolean;
   /** 請求状況。canSeeInvoiceStatus の人にだけサーバーが渡す（src/app/entries/[id]/page.tsx） */
@@ -271,8 +276,13 @@ export function EntryDetail({
           </div>
         </Card>
 
-        <div className="mb-6">
+        {/* 審査コメント・採点は画面を印刷したときにも載せない（PDF・Excel のダウンロードにも入らない） */}
+        <div className="mb-6 print:hidden">
           <EntryComments entryId={entry.id} comments={comments} currentUserId={currentUserId} />
+        </div>
+
+        <div className="mb-6 print:hidden">
+          <EntryScore entryId={entry.id} score={score} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

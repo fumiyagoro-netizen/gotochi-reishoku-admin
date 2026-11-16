@@ -213,6 +213,7 @@ model Entry {
   award                Award        @relation(fields: [awardId], references: [id])
   images               EntryImage[]
   comments             EntryComment[]
+  score                EntryScore?
   invoices             Invoice[]
   titles               EntryTitle[]
   siteVoices           SiteVoice[]
@@ -295,6 +296,21 @@ model AuditLog {
   targetId  String   @default("")
   detail    String   @default("")
   createdAt DateTime @default(now())
+}
+
+// 審査の採点表（1商品に1枚。2026-11 事務局の指示）。項目は src/lib/entry-score-shared.ts の SCORE_ITEMS。
+// scores は { 項目キー: 0〜10 の整数 }。未入力の項目はキーごと持たない。total はその合計（並べ替え・集計用に保存）。
+// エントリー本体（Entry）に足さず別表にしたのは、Entry を丸ごとブラウザへ渡す画面が多く、PDF・Excel にも
+// 混ざらないようにするため。PDF（/api/entries/[id]/pdf）・Excel（/api/entries/export）には出さない。
+model EntryScore {
+  id            Int      @id @default(autoincrement())
+  entryId       Int      @unique
+  scores        Json
+  total         Int
+  updatedById   Int?     // 最後に保存した人。ユーザー削除後も名前は updatedByName に残る
+  updatedByName String   @default("")
+  updatedAt     DateTime @updatedAt
+  entry         Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
 }
 
 model EntryComment {

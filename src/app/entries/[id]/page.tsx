@@ -6,6 +6,7 @@ import { maskEntryPrivateFields } from "@/lib/entry-privacy";
 import { EntryDetail } from "@/components/entry-detail";
 import { GRAND_PRIX_TITLE } from "@/lib/prize-shared";
 import { invoiceStatusOf } from "@/lib/invoice-status-shared";
+import { parseScores } from "@/lib/entry-score-shared";
 import { resolveAwardYear } from "@/lib/award";
 import { contextFromDetailParams, entryDetailQuery, entryListBack, entryNeighbors } from "@/lib/entry-nav";
 
@@ -47,6 +48,17 @@ export default async function EntryDetailPage({ params, searchParams }: Props) {
     where: { entryId },
     orderBy: { createdAt: "desc" },
   });
+
+  // 採点表（1商品に1枚）。審査コメントと同じく、詳細を開ける人なら誰でも見られる
+  const scoreRow = await prisma.entryScore.findUnique({ where: { entryId } });
+  const score = scoreRow
+    ? {
+        scores: parseScores(scoreRow.scores).scores,
+        total: scoreRow.total,
+        updatedByName: scoreRow.updatedByName,
+        updatedAt: scoreRow.updatedAt.toISOString(),
+      }
+    : null;
 
   // 請求状況は管理者だけ（canSeeInvoiceStatus）。見えない役割では読みもしない
   const [invoices, mark] = perms.canSeeInvoiceStatus
@@ -99,6 +111,7 @@ export default async function EntryDetailPage({ params, searchParams }: Props) {
         createdAt: c.createdAt.toISOString(),
       }))}
       currentUserId={currentUser?.userId}
+      score={score}
       grandPrix={entry.titles.some((t) => t.name === GRAND_PRIX_TITLE)}
       invoice={
         invoices

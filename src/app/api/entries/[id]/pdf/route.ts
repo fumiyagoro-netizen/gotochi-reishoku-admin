@@ -7,7 +7,7 @@ import { generateEntryPdf, type EntryPdfPhoto } from "@/lib/entry-pdf";
  * GET /api/entries/[id]/pdf — エントリー1件を審査資料の PDF にする。
  *
  * 個人情報（担当者名・メール・電話・部署）と事務局の審査状況は、この
- * ルートでそもそも読まない。審査員に配るだけでなく後援・協賛にも共有する
+ * ルートでそもそも読まない。審査コメント（EntryComment）と採点（EntryScore）も同じく読まない。審査員に配るだけでなく後援・協賛にも共有する
  * ため、select に足す前に本当に外へ出してよい項目か確認すること。
  *
  * 権限は canDownload。画面の PDF ボタンと同じ条件（entry-detail.tsx）。
