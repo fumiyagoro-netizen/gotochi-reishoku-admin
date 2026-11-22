@@ -13,7 +13,7 @@ import { CheckPill } from "@/components/ui/check-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Checkbox, Input, Radio, Select, Textarea } from "@/components/ui/field-controls";
-import { BookUser, ListPlus, Mail, Plus, Search, Send, Upload, X } from "@/components/ui/icons";
+import { BookUser, ListPlus, Mail, Plus, Search, Send, Trash2, Upload, X } from "@/components/ui/icons";
 import { InlineConfirm } from "@/components/ui/inline-confirm";
 import { Modal } from "@/components/ui/modal";
 import { PageContainer, PageHeader } from "@/components/ui/page";
@@ -365,6 +365,16 @@ function ContactsPageInner() {
           lists={lists}
           onClose={() => { setShowForm(false); setEditingContact(null); }}
           onSaved={fetchContacts}
+          onDeleted={(deleted) => {
+            // 選択中に残っていると、消えた連絡先へ「選択して送信」できてしまうので外す
+            setSelected((prev) => {
+              const next = new Set(prev);
+              next.delete(deleted.id);
+              return next;
+            });
+            setFeedbackMsg(`${deleted.email} を削除しました`);
+            fetchContacts();
+          }}
         />
       )}
 
@@ -888,13 +898,42 @@ function ContactFormModal({
   lists,
   onClose,
   onSaved,
+  onDeleted,
 }: {
   contact: Contact | null;
   lists: ContactList[];
   onClose: () => void;
   onSaved: () => void;
+  onDeleted: (contact: Contact) => void;
 }) {
   const isEdit = !!contact;
+  const { permissions } = useRole();
+  // 連絡先の削除は管理者だけ（canManageContacts かつ canDelete。API 側 DELETE /api/contacts/[id] も同じ判定）
+  const canDelete = isEdit && permissions.canManageContacts && permissions.canDelete;
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDelete() {
+    if (!contact) return;
+    setDeleting(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/contacts/${contact.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (data.success) {
+        onDeleted(contact);
+        onClose();
+      } else {
+        setError(data.message || "削除に失敗しました");
+        setConfirmingDelete(false);
+      }
+    } catch {
+      setError("削除に失敗しました");
+      setConfirmingDelete(false);
+    } finally {
+      setDeleting(false);
+    }
+  }
   const [email, setEmail] = useState(contact?.email || "");
   const [name, setName] = useState(contact?.name || "");
   const [companyName, setCompanyName] = useState(contact?.companyName || "");
@@ -953,15 +992,42 @@ function ContactFormModal({
       size="md"
       as="form"
       onSubmit={handleSubmit}
+      footerStart={
+        canDelete &&
+        (confirmingDelete ? (
+          <InlineConfirm
+            message="削除すると元に戻せません。削除しますか？"
+            confirmLabel="削除する"
+            loadingLabel="削除中..."
+            onConfirm={handleDelete}
+            onCancel={() => setConfirmingDelete(false)}
+            loading={deleting}
+          />
+        ) : (
+          <Button variant="dangerGhost" icon={<Trash2 />} onClick={() => setConfirmingDelete(true)} disabled={saving}>
+            この連絡先を削除
+          </Button>
+        ))
+      }
+      footerNote={
+        confirmingDelete ? (
+          <span className="text-caption text-ink-subtle">
+            {contact?.email} を名簿とすべてのリストから消します。配信停止中の人は、削除しても配信停止のまま残ります（あとで再登録されても送られません）。
+          </span>
+        ) : undefined
+      }
+      // 削除の確認中は「キャンセル」が2つ並んで紛らわしいので、保存側のボタンは引っ込める
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            キャンセル
-          </Button>
-          <Button variant="primary" type="submit" disabled={saving} loading={saving}>
-            {saving ? "保存中..." : "保存"}
-          </Button>
-        </>
+        confirmingDelete ? undefined : (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              キャンセル
+            </Button>
+            <Button variant="primary" type="submit" disabled={saving} loading={saving}>
+              {saving ? "保存中..." : "保存"}
+            </Button>
+          </>
+        )
       }
     >
       {error && <Alert tone="danger">{error}</Alert>}

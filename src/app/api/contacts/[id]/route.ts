@@ -147,7 +147,24 @@ export async function DELETE(
       );
     }
 
-    await prisma.contact.delete({ where: { id: contactId } });
+    // 配信停止中の人を消すと「配信停止だった」という記録まで消え、のちにエントリーや
+    // CSV 取り込みで同じアドレスが登録し直されたとき購読中として作られてしまう。
+    // 配信停止リンク経由の人は Suppression に載っているが、画面で購読状態を外しただけの
+    // 人は載っていないので、削除の前に載せておく（送信時は Suppression を必ず除外する —
+    // src/lib/email.ts）。配信を再開したいときは resubscribe が Suppression を外す。
+    const keepSuppressed = !contact.subscribed;
+    await prisma.$transaction([
+      ...(keepSuppressed
+        ? [
+            prisma.suppression.upsert({
+              where: { email: contact.email },
+              update: {},
+              create: { email: contact.email, reason: "manual" },
+            }),
+          ]
+        : []),
+      prisma.contact.delete({ where: { id: contactId } }),
+    ]);
 
     const user = await getUserFromRequest(request);
     await writeAuditLog({
@@ -156,7 +173,7 @@ export async function DELETE(
       action: "delete",
       target: "contact",
       targetId: String(contactId),
-      detail: `連絡先削除: ${contact.email}`,
+      detail: `連絡先削除: ${contact.email}${keepSuppressed ? "（配信停止のまま記録）" : ""}`,
     });
 
     return NextResponse.json({ success: true });

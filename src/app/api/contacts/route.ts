@@ -52,7 +52,22 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    return NextResponse.json({ success: true, contacts });
+    // 配信停止の記録（Suppression）に載っているアドレスは、購読状態の値にかかわらず
+    // 「配信停止」と見せる。配信停止中の連絡先を削除したあと、エントリーや取り込みで
+    // 同じアドレスが購読中として登録し直された場合に起きる（送信は src/lib/email.ts が
+    // Suppression を必ず除外するので届かないが、一覧が「購読中」だと実態とずれる）。
+    // 管理者の「配信を再開」は Suppression も外すので、この表示も戻る。
+    const suppressed = new Set(
+      (
+        await prisma.suppression.findMany({
+          where: { email: { in: contacts.filter((c) => c.subscribed).map((c) => c.email) } },
+          select: { email: true },
+        })
+      ).map((s) => s.email)
+    );
+    const shown = contacts.map((c) => (suppressed.has(c.email) ? { ...c, subscribed: false } : c));
+
+    return NextResponse.json({ success: true, contacts: shown });
   } catch (error) {
     console.error("Contacts GET error:", error);
     return NextResponse.json(
