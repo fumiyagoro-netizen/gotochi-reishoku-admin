@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback } from "react";
+import { TURNSTILE_SITE_KEY, TurnstileWidget } from "@/components/turnstile-widget";
 import { useRouter } from "next/navigation";
 
 interface ImageFile {
@@ -167,6 +168,11 @@ export function EntryForm({
   const [mainImage, setMainImage] = useState<ImageFile | null>(null);
   const [subImages, setSubImages] = useState<(ImageFile | null)[]>([null, null]);
   const [submitError, setSubmitError] = useState("");
+  // 「ロボットではありません」の確認（サイトキーが設定されているときだけ。確認画面に出す）。
+  // トークンは使い捨てなので、送信に失敗したら resetKey を進めて取り直す
+  const needsCheck = !!TURNSTILE_SITE_KEY;
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const mainRef = useRef<HTMLInputElement>(null);
   const subRefs = [useRef<HTMLInputElement>(null), useRef<HTMLInputElement>(null)];
   const topRef = useRef<HTMLDivElement>(null);
@@ -344,6 +350,7 @@ export function EntryForm({
           ...form,
           purchaseLocation: form.purchaseLocation.join(", "),
           images,
+          ...(needsCheck ? { turnstileToken } : {}),
         }),
       });
 
@@ -357,6 +364,7 @@ export function EntryForm({
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "送信に失敗しました");
       setPhase("confirm");
+      if (needsCheck) setTurnstileReset((n) => n + 1);
     }
   }
 
@@ -437,6 +445,17 @@ export function EntryForm({
           <ConfirmRow label="備考・メッセージ" value={form.remarks} />
         </ConfirmSection>
 
+        {needsCheck && (
+          <div className="mt-8">
+            <TurnstileWidget onToken={setTurnstileToken} resetKey={turnstileReset} />
+            {!turnstileToken && (
+              <p className="text-xs text-gray-500 mt-1">
+                「ロボットではありません」の確認が済むと送信できます。
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="flex gap-4 mt-8">
           <button
             onClick={() => setPhase("input")}
@@ -447,7 +466,7 @@ export function EntryForm({
           </button>
           <button
             onClick={handleSubmit}
-            disabled={phase === "submitting"}
+            disabled={phase === "submitting" || (needsCheck && !turnstileToken)}
             className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {phase === "submitting" ? (

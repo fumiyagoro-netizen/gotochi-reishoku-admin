@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { sendEntryConfirmation, sendAdminNotification } from "@/lib/email";
 import { addEntrantContact } from "@/lib/contact";
 import { formatAnsweredAtJst } from "@/lib/entry-timestamp";
+import { TURNSTILE_FAILED_MESSAGE, turnstileEnabled, verifyTurnstile } from "@/lib/turnstile";
 
 async function generateAnswerNo(awardId: number): Promise<string> {
   const award = await prisma.award.findUnique({ where: { id: awardId } });
@@ -26,6 +27,19 @@ async function generateAnswerNo(awardId: number): Promise<string> {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+
+    // 「ロボットではありません」の確認（Cloudflare Turnstile — src/lib/turnstile.ts）。
+    // エントリーは確認メールが届き、応募者として配信リストに購読中で入るので、
+    // 機械的な送信は入力チェックより前に断る（エントリー・連絡先を作らず、メールも出さない）。
+    if (turnstileEnabled()) {
+      const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "";
+      if (!(await verifyTurnstile(body.turnstileToken, ip))) {
+        return NextResponse.json(
+          { success: false, message: TURNSTILE_FAILED_MESSAGE, code: "turnstile" },
+          { status: 400 }
+        );
+      }
+    }
 
     // Validate required fields
     const required = [

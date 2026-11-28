@@ -8,6 +8,7 @@ import {
   DEFAULT_OPT_IN_HINT,
 } from "@/lib/form-shared";
 import type { FormField, FormAnswers } from "@/lib/form-shared";
+import { TURNSTILE_SITE_KEY, TurnstileWidget } from "@/components/turnstile-widget";
 
 export function PublicForm({
   slug,
@@ -32,6 +33,11 @@ export function PublicForm({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [done, setDone] = useState(false);
+  // 「ロボットではありません」の確認（サイトキーが設定されているときだけ）。トークンは使い捨てなので、
+  // 送信に失敗したら resetKey を進めて取り直す
+  const needsCheck = !!TURNSTILE_SITE_KEY;
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   function setValue(fieldId: string, value: string | string[]) {
     setAnswers((prev) => ({ ...prev, [fieldId]: value }));
@@ -109,13 +115,15 @@ export function PublicForm({
       const res = await fetch(`/api/forms/${slug}/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: payload }),
+        body: JSON.stringify({ answers: payload, ...(needsCheck ? { turnstileToken } : {}) }),
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.message || "送信に失敗しました");
       setDone(true);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "送信に失敗しました");
+      // 一度サーバーに送ったトークンは使えないので、入力エラーでも取り直す
+      if (needsCheck) setTurnstileReset((n) => n + 1);
     } finally {
       setSubmitting(false);
     }
@@ -182,9 +190,20 @@ export function PublicForm({
         )}
       </div>
 
+      {needsCheck && (
+        <div className="mb-4">
+          <TurnstileWidget onToken={setTurnstileToken} resetKey={turnstileReset} />
+          {!turnstileToken && (
+            <p className="text-xs text-gray-500 mt-1">
+              「ロボットではありません」の確認が済むと送信できます。
+            </p>
+          )}
+        </div>
+      )}
+
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || (needsCheck && !turnstileToken)}
         className="w-full py-4 bg-blue-600 text-white text-lg font-bold rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50"
       >
         {submitting ? "送信中..." : "送信する"}
