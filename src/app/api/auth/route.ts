@@ -40,9 +40,13 @@ export async function POST(request: NextRequest) {
       detail: `${user.name}（${user.role}）がログイン`,
     });
 
+    // パスキーが1つもない人には、ログイン画面が登録をすすめる（src/app/login/page.tsx）
+    const passkeyCount = await prisma.passkey.count({ where: { userId: user.id } });
+
     const res = NextResponse.json({
       success: true,
       user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      hasPasskey: passkeyCount > 0,
     });
 
     await setSessionCookies(res, user);

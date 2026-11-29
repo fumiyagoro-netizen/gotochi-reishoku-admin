@@ -2,14 +2,30 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
+import { browserSupportsWebAuthn, startAuthentication, startRegistration, WebAuthnError } from "@simplewebauthn/browser";
 import { Brand } from "@/components/ui/brand";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/field-controls";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { Fingerprint } from "@/components/ui/icons";
+
+// 「今後表示しない」を押した人。この端末（ブラウザ）だけに覚え、ユーザーごとに分ける
+const PROMPT_OFF_KEY = (userId: number) => `aelle:passkey-prompt-off:${userId}`;
+
+function promptTurnedOff(userId: number) {
+  try {
+    return window.localStorage.getItem(PROMPT_OFF_KEY(userId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function goHome() {
+  window.location.href = "/";
+}
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -20,6 +36,8 @@ export default function LoginPage() {
   // パスキーに対応していないブラウザではボタンを出さない（サーバー描画とずれないよう表示後に判定）
   const [passkeySupported, setPasskeySupported] = useState(false);
   const router = useRouter();
+  // パスワードでログインした直後、パスキーが1つもない人に登録をすすめる（ログインは済んでいる）
+  const [promptUserId, setPromptUserId] = useState<number | null>(null);
 
   useEffect(() => {
     setPasskeySupported(browserSupportsWebAuthn());
@@ -77,7 +95,11 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (data.success) {
-        window.location.href = "/";
+        if (!data.hasPasskey && browserSupportsWebAuthn() && !promptTurnedOff(data.user.id)) {
+          setPromptUserId(data.user.id);
+          return;
+        }
+        goHome();
         return;
       } else {
         setError(data.message);
@@ -172,6 +194,121 @@ export default function LoginPage() {
           )}
         </Card>
       </div>
+
+      {promptUserId !== null && <PasskeyPrompt userId={promptUserId} />}
     </div>
+  );
+}
+
+function PasskeyPrompt({ userId }: { userId: number }) {
+  const [registering, setRegistering] = useState(false);
+  const [error, setError] = useState("");
+  const [registeredName, setRegisteredName] = useState<string | null>(null);
+
+  async function handleRegister() {
+    setError("");
+    setRegistering(true);
+    try {
+      const optionsRes = await fetch("/api/account/passkeys/options", { method: "POST" });
+      const optionsData = await optionsRes.json();
+      if (!optionsData.success) {
+        setError(optionsData.message);
+        return;
+      }
+
+      let attestation;
+      try {
+        attestation = await startRegistration({ optionsJSON: optionsData.options });
+      } catch (e) {
+        // 本人確認の画面を閉じた・時間切れ。ブラウザはどちらも同じエラーにするので区別しない
+        if (e instanceof WebAuthnError && e.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED") {
+          setError("この端末のパスキーはすでに登録されています。");
+        } else {
+          setError("登録を中止しました。もう一度お試しいただくか、「あとで」を押してください。");
+        }
+        return;
+      }
+
+      const res = await fetch("/api/account/passkeys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(attestation),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setError(data.message);
+        return;
+      }
+      setRegisteredName(data.passkey.name);
+    } catch {
+      setError("パスキーを登録できませんでした");
+    } finally {
+      setRegistering(false);
+    }
+  }
+
+  function handleTurnOff() {
+    try {
+      window.localStorage.setItem(PROMPT_OFF_KEY(userId), "1");
+    } catch {
+      // 覚えられないブラウザでは、次のログインでまた出る
+    }
+    goHome();
+  }
+
+  if (registeredName !== null) {
+    return (
+      <Modal
+        open
+        onClose={goHome}
+        title="パスキーを登録しました"
+        size="sm"
+        footer={
+          <Button variant="primary" onClick={goHome}>
+            はじめる
+          </Button>
+        }
+      >
+        <Alert tone="success">
+          {registeredName}を登録しました。次回からログイン画面の「パスキーでログイン」で入れます。
+        </Alert>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      open
+      onClose={goHome}
+      title="パスキーを登録しますか？"
+      description="次回から、指紋・顔認証・パソコンのPINだけでログインできます。パスワードでのログインもこれまでどおり使えます。"
+      size="sm"
+      footerStart={
+        <Button variant="ghost" size="sm" onClick={handleTurnOff} disabled={registering}>
+          今後表示しない
+        </Button>
+      }
+      footer={
+        <>
+          <Button variant="secondary" onClick={goHome} disabled={registering}>
+            あとで
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Fingerprint />}
+            onClick={handleRegister}
+            loading={registering}
+            disabled={registering}
+          >
+            {registering ? "登録中..." : "登録する"}
+          </Button>
+        </>
+      }
+    >
+      {error && <Alert tone="danger">{error}</Alert>}
+      <p className="text-caption text-ink-subtle">
+        あとからでも、左下のお名前 →「アカウント」で登録できます。「今後表示しない」はこの端末でだけ有効です。
+      </p>
+    </Modal>
   );
 }
