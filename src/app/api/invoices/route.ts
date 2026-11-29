@@ -43,7 +43,9 @@ export async function GET(request: NextRequest) {
     const [invoices, total] = await Promise.all([
       prisma.invoice.findMany({
         where,
-        orderBy: { issueDate: "desc" },
+        // 請求書番号の大きい順（同じ発行日の請求書も番号どおりに並ぶ）。番号は
+        // "IN"+YYYYMM+"-"+4桁なので文字列の並びがそのまま番号順になる。
+        orderBy: [{ invoiceNo: "desc" }, { id: "desc" }],
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
         include: { entry: { select: { companyName: true, award: { select: { year: true } } } } },
