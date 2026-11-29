@@ -281,7 +281,7 @@ function PasskeyPrompt({ userId }: { userId: number }) {
       open
       onClose={goHome}
       title="パスキーを登録しますか？"
-      description="次回から、指紋・顔認証・パソコンのPINだけでログインできます。パスワードでのログインもこれまでどおり使えます。"
+      description="次回から、指紋・顔認証・パソコンのPINだけでログインできます。パスワードでのログインもこれまでどおり使えます。生体認証にすることでログインもスムーズに、セキュリティが強化されます。"
       size="sm"
       footerStart={
         <Button variant="ghost" size="sm" onClick={handleTurnOff} disabled={registering}>
