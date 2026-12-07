@@ -220,11 +220,15 @@ export function SiteMotion() {
         .from(".marquee", { opacity: 0, duration: 0.8 }, "-=0.9");
       tl.call(() => { for (const el of Array.from(document.querySelectorAll<HTMLElement>(".num"))) countUp(el); }, undefined, 0.6);
 
+      /* 出現アニメは行き先（y:0・不透明）を明示する。from() だと、読み込み後の ScrollTrigger.refresh で
+         作り直すときに「今の位置」を読み直すため、ホバー用に transform の CSS トランジションを持つ
+         カード（審査員・主催・賞の階段など）は途中の位置を行き先として覚え、ずれたまま止まっていた。
+         終わったら transform と opacity を外し、CSS のホバー（少し浮く）が効くようにする */
       for (const el of gsap.utils.toArray<HTMLElement>("[data-reveal]")) {
-        gsap.from(el, { y: 28, opacity: 0, duration: 1, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 88%", once: true } });
+        gsap.fromTo(el, { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 1, ease: "power3.out", clearProps: "transform,opacity", scrollTrigger: { trigger: el, start: "top 88%", once: true } });
       }
       for (const g of gsap.utils.toArray<HTMLElement>("[data-reveal-group]")) {
-        gsap.from(g.children, { y: 26, opacity: 0, duration: 0.9, ease: "power3.out", stagger: 0.08, scrollTrigger: { trigger: g, start: "top 86%", once: true } });
+        gsap.fromTo(g.children, { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.9, ease: "power3.out", stagger: 0.08, clearProps: "transform,opacity", scrollTrigger: { trigger: g, start: "top 86%", once: true } });
       }
       if (tlEl) {
         ScrollTrigger.create({ trigger: tlEl, start: "top 78%", end: "bottom 45%", scrub: 0.6, onUpdate: (s) => setProgress(s.progress) });
