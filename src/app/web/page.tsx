@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { loadSitePublicData } from "@/lib/site-public";
 import { PRIZE_STYLE, editionRange, withWidth } from "@/lib/site-public-shared";
 import { Banner } from "./_components/chrome";
@@ -424,7 +425,7 @@ export default async function SiteTopPage() {
                 <div><p className="eyebrow">Judges</p><h2 className="h2">審査員</h2></div>
                 <p className="lead" style={{ margin: 0, maxWidth: "30em" }}>冷凍食品や食のエキスパートたちが、エントリー商品を一品一品試食して優れた商品を選出しています。</p>
               </div>
-              <ul className="judge-grid" data-reveal-group>
+              <ul className="judge-grid" data-reveal-group style={{ "--judge-cols": Math.min(judges.length, 5) } as CSSProperties}>
                 {judges.map((j, i) => (
                   <li className="judge" key={j.id}>
                     {j.photo ? (
