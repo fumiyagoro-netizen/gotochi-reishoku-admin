@@ -1,3 +1,4 @@
+import { PrefectureMap } from "@/components/prefecture-map";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { resolveAwardId, resolveAwardYear } from "@/lib/award";
@@ -212,18 +213,11 @@ async function Dashboard({ searchParams }: Props) {
           {prefectureCounts.length > 0 && (
             <Card padding="none" className="lg:col-span-2">
               <CardHeader title="ご当地（都道府県）別エントリー数" />
-              <div className="grid grid-cols-2 gap-2 p-5 sm:grid-cols-3 md:grid-cols-4">
-                {prefectureCounts.map((pref) => (
-                  <div
-                    key={pref.prefecture}
-                    className="flex items-center justify-between rounded-md bg-surface-muted px-3 py-2"
-                  >
-                    <span className="text-sm text-ink-muted">{pref.prefecture}</span>
-                    <span className="text-sm font-semibold tabular-nums text-ink">
-                      {pref._count.id}
-                    </span>
-                  </div>
-                ))}
+              <div className="p-5">
+                <PrefectureMap
+                  counts={prefectureCounts.map((p) => ({ prefecture: p.prefecture, count: p._count.id }))}
+                  unknownCount={totalEntries - prefectureCounts.reduce((sum, p) => sum + p._count.id, 0)}
+                />
               </div>
             </Card>
           )}
