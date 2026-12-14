@@ -17,6 +17,8 @@ const PRIZE_COLORS: Record<string, { bg: string; text: string; border: string }>
   "銅賞": { bg: "bg-orange-50", text: "text-orange-800", border: "border-orange-300" },
 };
 
+export const metadata = { title: "受賞結果" };
+
 export default async function ResultsPage() {
   // Get the latest award that has prize winners
   const award = await prisma.award.findFirst({

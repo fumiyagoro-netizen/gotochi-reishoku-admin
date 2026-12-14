@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { PublicForm } from "@/components/public-form";
 import type { FormField } from "@/lib/form";
@@ -16,6 +17,25 @@ function ClosedMessage({ title, message }: { title: string; message: string }) {
       <p className="text-gray-600">{message}</p>
     </div>
   );
+}
+
+// タブ名・共有時の表示はフォームの題名にする。受付中でないフォームは題名を出さない
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const form = await prisma.form.findUnique({
+    where: { slug },
+    select: { title: true, description: true, status: true },
+  });
+  if (!form) return { title: "フォームが見つかりません" };
+  if (form.status !== "published") return { title: "受付を終了しました" };
+  return {
+    title: form.title,
+    ...(form.description ? { description: form.description.slice(0, 120) } : {}),
+  };
 }
 
 export default async function PublicFormPage({

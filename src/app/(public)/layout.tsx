@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 
+// この枠は、フォーム作成機能で作ったフォーム（/f/[slug]）・受賞結果・配信停止の各ページで
+// 共通。エントリー受付専用ではないので、見出しやタブ名に「エントリーフォーム」とは出さない
+// （エントリーの受付は /entry で、別の見た目）。タブ名は各ページが決める。
 export const metadata: Metadata = {
-  title: "ご当地冷凍食品大賞 エントリーフォーム",
-  description: "日本全国！ご当地冷凍食品大賞 エントリー受付",
+  title: {
+    default: "ご当地冷凍食品大賞",
+    template: "%s | ご当地冷凍食品大賞",
+  },
+  description: "日本全国！ご当地冷凍食品大賞",
 };
 
 export default function PublicLayout({
@@ -17,12 +23,7 @@ export default function PublicLayout({
           <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center">
             <span className="text-white text-lg">G</span>
           </div>
-          <div>
-            <h1 className="text-lg font-bold text-gray-900">
-              ご当地冷凍食品大賞
-            </h1>
-            <p className="text-xs text-gray-500">エントリーフォーム</p>
-          </div>
+          <p className="text-lg font-bold text-gray-900">ご当地冷凍食品大賞</p>
         </div>
       </header>
       <main className="max-w-3xl mx-auto px-4 py-8">{children}</main>

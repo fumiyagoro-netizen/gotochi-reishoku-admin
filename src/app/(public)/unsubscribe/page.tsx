@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "配信停止" };
+
 export default async function UnsubscribePage({
   searchParams,
 }: {
