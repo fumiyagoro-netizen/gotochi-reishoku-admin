@@ -19,6 +19,16 @@ import { Modal } from "@/components/ui/modal";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
+import {
+  AttachmentField,
+  SendingProgressNote,
+  attachmentConfirmMessage,
+  buildMailRequestInit,
+  readMailJson,
+  sendButtonLabel,
+  useAttachmentFiles,
+  useChunkedMailSend,
+} from "@/components/mail-attachments";
 import { SearchInput, Toolbar } from "@/components/ui/toolbar";
 
 interface ContactList {
@@ -355,9 +365,10 @@ function ContactsPageInner() {
           selectedContacts={contacts.filter((c) => selected.has(c.id))}
           lists={lists}
           onClose={() => setShowSend(false)}
-          onSent={() => {
+          onSent={(message) => {
             setSelected(new Set());
             setShowSend(false);
+            setFeedbackMsg(message);
           }}
         />
       )}
@@ -366,7 +377,10 @@ function ContactsPageInner() {
         <SendModal
           lists={lists}
           onClose={() => setShowBulkSend(false)}
-          onSent={() => setShowBulkSend(false)}
+          onSent={(message) => {
+            setShowBulkSend(false);
+            setFeedbackMsg(message);
+          }}
         />
       )}
 
@@ -425,6 +439,15 @@ export default function ContactsPage() {
   );
 }
 
+// 添付ありの配信を始めたときの内容。続きから送るときはこれを使う
+type SendSnapshot = {
+  subject: string;
+  html: string;
+  defaultName: string;
+  excludeListIds: string[];
+  files: File[];
+};
+
 function SendModal({
   selectedContacts,
   lists,
@@ -434,7 +457,8 @@ function SendModal({
   selectedContacts?: Contact[];
   lists: ContactList[];
   onClose: () => void;
-  onSent: () => void;
+  // 送り終わったらモーダルを閉じるので、結果の件数は一覧画面側に出してもらう
+  onSent: (message: string) => void;
 }) {
   const hasSelection = !!selectedContacts && selectedContacts.length > 0;
   const [target, setTarget] = useState<"selection" | "list">(hasSelection ? "selection" : "list");
@@ -461,6 +485,32 @@ function SendModal({
   const [testSending, setTestSending] = useState(false);
   const [testResult, setTestResult] = useState("");
   const [testError, setTestError] = useState("");
+
+  // 添付ファイル。付いているときは 1 通ずつの送信になるので、宛先を分けて送る
+  // （src/components/mail-attachments.tsx）。続きは始めたときと同じ内容で送る。
+  const { files, fileError, addFiles, removeFile } = useAttachmentFiles();
+  const chunked = useChunkedMailSend<number, SendSnapshot>({
+    endpoint: "/api/contacts/send",
+    buildPayload: (ids, snap, chunk) => ({
+      contactIds: ids,
+      subject: snap.subject,
+      html: snap.html,
+      defaultName: snap.defaultName,
+      excludeListIds: snap.excludeListIds,
+      chunk,
+    }),
+    onError: setError,
+    onDone: (totals, snap) =>
+      onSent(
+        `メール配信: ${totals.sent}件送信しました（失敗${totals.failed}件、スキップ${totals.skipped}件、添付: ${snap.files.map((f) => f.name).join("、")}）`
+      ),
+  });
+  const busy = sending || chunked.sending;
+  // 送信の失敗はモーダルの先頭に出る。添付欄のあたりまで下げて押していることが多いので、見える位置まで戻す
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [error]);
 
   const subjectRef = useRef<HTMLInputElement>(null);
   const htmlRef = useRef<HTMLTextAreaElement>(null);
@@ -589,12 +639,11 @@ function SendModal({
     setTestError("");
     setTestResult("");
     try {
-      const res = await fetch("/api/contacts/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, html, defaultName, testEmail }),
-      });
-      const data = await res.json();
+      const res = await fetch(
+        "/api/contacts/send",
+        buildMailRequestInit({ subject, html, defaultName, testEmail }, files)
+      );
+      const data = await readMailJson(res);
       if (data.success) {
         setTestResult(data.message);
       } else {
@@ -607,9 +656,45 @@ function SendModal({
     }
   }
 
+  async function handleSendWithAttachments() {
+    // 送る相手は画面に出している件数と同じ集合（購読中・除外リスト適用後）。
+    // 購読停止・配信停止の判定はサーバ側でもう一度行う。
+    const ids = (pool ?? []).filter((c) => !isExcluded(c)).map((c) => c.id);
+    if (ids.length === 0) {
+      setError("送信対象が0件です");
+      return;
+    }
+    if (!window.confirm(`${attachmentConfirmMessage(ids.length, files)}よろしいですか？`)) return;
+    setError("");
+    setResult("");
+    await chunked.start(ids, { subject, html, defaultName, excludeListIds: [...excludeListIds], files: [...files] });
+  }
+
+  // 続きが残っているまま閉じると、続きから送れなくなる（もう一度最初から送ると、届いた人に二重に届く）
+  function handleClose() {
+    if (busy) return;
+    if (
+      chunked.hasResume &&
+      !window.confirm(
+        "まだ送っていない宛先が残っています。閉じると「続きを送る」が使えなくなります。閉じてよろしいですか？"
+      )
+    )
+      return;
+    onClose();
+  }
+
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
     if (!canSend) return;
+    if (chunked.hasResume) {
+      setError("");
+      await chunked.continueSend();
+      return;
+    }
+    if (files.length > 0) {
+      await handleSendWithAttachments();
+      return;
+    }
 
     const countLabel = targetCount != null ? `${targetCount}件` : "選択した宛先";
     const excludeLabel =
@@ -633,8 +718,7 @@ function SendModal({
       });
       const data = await res.json();
       if (data.success) {
-        setResult(data.message);
-        onSent();
+        onSent(`メール配信: ${data.message}`);
       } else {
         setError(data.message);
       }
@@ -660,7 +744,8 @@ function SendModal({
     // 入力途中の本文が消える事故を防ぐため、背景クリック・Esc では閉じない（既存どおり）
     <Modal
       open
-      onClose={onClose}
+      // 添付付きで分けて送っている途中に閉じると、残りの宛先に送られないので閉じさせない
+      onClose={handleClose}
       title="メール配信"
       description={
         target === "selection"
@@ -675,7 +760,7 @@ function SendModal({
       as="form"
       onSubmit={handleSend}
       footerStart={
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="secondary" onClick={handleClose} disabled={busy}>
           閉じる
         </Button>
       }
@@ -683,11 +768,11 @@ function SendModal({
         <Button
           variant="primary"
           type="submit"
-          disabled={sending || !canSend}
-          loading={sending}
+          disabled={busy || !canSend || (files.length > 0 && targetCount == null)}
+          loading={busy}
           icon={<Send />}
         >
-          {sending ? "送信中..." : "送信する"}
+          {chunked.sending ? sendButtonLabel(true, chunked.progress, false) : sending ? "送信中..." : sendButtonLabel(false, null, chunked.hasResume)}
         </Button>
       }
     >
@@ -701,8 +786,13 @@ function SendModal({
         </Alert>
       )}
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <div ref={errorRef}>
+          <Alert tone="danger">{error}</Alert>
+        </div>
+      )}
       {result && <Alert tone="success">{result}</Alert>}
+      {chunked.progress && <SendingProgressNote progress={chunked.progress} />}
 
       {/* Target selector */}
       <Card padding="sm">
@@ -820,6 +910,14 @@ function SendModal({
           </Alert>
         </div>
       </Field>
+
+      <AttachmentField
+        files={files}
+        fileError={fileError}
+        onAdd={addFiles}
+        onRemove={removeFile}
+        disabled={busy}
+      />
 
       <Field
         label="名前が空のときの初期値"

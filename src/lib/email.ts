@@ -365,12 +365,26 @@ interface SendMarketingEmailParams {
   html: string;
   sentBy?: string;
   defaultName?: string;
+  // 添付ファイル（メール配信リストの一斉配信で付けたもの）。Resend の batch 送信は
+  // 添付を受け付けないので、付いているときだけ 1 通ずつ送る（sendOneByOne 参照）。
+  // 付いていなければ従来どおり 100 通ずつの batch 送信で、挙動は変わらない。
+  attachments?: EmailAttachment[];
+  // 添付ありの送信で、同じ宛先へ二重に届かないようにする鍵の頭。画面側が配信ごとに
+  // 1 つ作り、宛先メールアドレスと組み合わせて Resend の Idempotency-Key にする
+  // （24 時間以内に同じ鍵で送り直しても 2 通目は送られない）。
+  idempotencyPrefix?: string;
+  // 添付ありの送信で、この時刻（ms）を過ぎたら残りを送らずに返す
+  deadline?: number;
 }
 
 interface SendMarketingEmailResult {
   sent: number;
   failed: number;
   skipped: number;
+  /** 添付ありの続きの送信で、前の回にもう届いていた（今回は送られなかった）数 */
+  alreadySent?: number;
+  /** 添付ありの送信を途中で止めたとき（時間切れ・続けても失敗する理由）の情報 */
+  stopped?: OneByOneStop;
 }
 
 function buildFooterHtml(footer: {
@@ -545,12 +559,155 @@ export async function sendFormAutoReply({ to, subject, body, name, company }: Se
   });
 }
 
+// ---- 添付ファイル付きの送信（1 通ずつ） ----
+
+// Resend の API は 1 秒あたりの送信回数に上限がある（チームの設定で決まる）。
+// 上限を超えると 429 rate_limit_exceeded が返るので、送信の間隔を空けたうえで、
+// そのときだけ Retry-After を待って送り直す。同じ 429 でも 1 日・1 か月の送信数の
+// 上限（daily_quota_exceeded / monthly_quota_exceeded）は待っても直らないので送り直さず、
+// その回の送信を止めて画面に知らせる。それ以外の失敗（宛先の不備など）も送り直さない:
+// 本当に届かなかったのか分からないまま再送すると二重に届くおそれがあるため。
+const ONE_BY_ONE_MIN_INTERVAL_MS = 550;
+const RATE_LIMIT_MAX_RETRIES = 3;
+// 同じ理由の失敗がこの回数続いたら、残りも同じ理由で失敗するとみて止める（添付が断られた等）
+const SAME_ERROR_STOP_AFTER = 3;
+
+type MarketingMessage = {
+  from: string;
+  to: string[];
+  subject: string;
+  html: string;
+  replyTo?: string;
+};
+
+type ResendErrorLike = { name?: string; message?: string; statusCode?: number | null } | null;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isQuotaExceeded(error: ResendErrorLike): boolean {
+  return !!error && /quota/i.test(error.name || "");
+}
+
+async function sendOneWithRetry(
+  message: MarketingMessage & { attachments: { filename: string; content: string }[] },
+  idempotencyKey: string | undefined,
+) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await getResend().emails.send(message, idempotencyKey ? { idempotencyKey } : {});
+    if (res.error?.name !== "rate_limit_exceeded" || attempt >= RATE_LIMIT_MAX_RETRIES) return res;
+    const retryAfter = Number(res.headers?.["retry-after"]);
+    const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 5) * 1000 : 1000;
+    await sleep(waitMs);
+  }
+}
+
+/** 1 通ずつの送信を途中で止めたとき、止めた理由と、まだ送っていない宛先 */
+export interface OneByOneStop {
+  /** time: 時間の目安を超えたので残りを次の回に回す / error: 送り続けても失敗するので止めた */
+  reason: "time" | "error";
+  message: string;
+  unsentEmails: string[];
+}
+
+async function sendOneByOne(
+  messages: MarketingMessage[],
+  recipients: MarketingRecipient[],
+  attachments: EmailAttachment[],
+  subject: string,
+  sentBy: string | undefined,
+  idempotencyPrefix: string | undefined,
+  deadline: number | undefined,
+  result: SendMarketingEmailResult,
+): Promise<OneByOneStop | null> {
+  // Buffer のまま渡すと JSON に数値の配列として載り、本体が何倍にも膨らむ。
+  // Resend は base64 文字列も受け付けるので、1 回だけ変換して全員分に使い回す。
+  const encoded = attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64") }));
+  // 前の 1 通（429 で待って送り直した場合はその送り直し）が終わってから間隔を空ける
+  let lastDone = 0;
+  let lastErrorName = "";
+  let sameErrorCount = 0;
+
+  for (let i = 0; i < messages.length; i++) {
+    // サーバの処理時間には上限があるので、目安を過ぎたら残りは画面に返して次の回で送ってもらう
+    if (deadline && Date.now() > deadline) {
+      return { reason: "time", message: "", unsentEmails: recipients.slice(i).map((r) => r.email) };
+    }
+    const wait = lastDone + ONE_BY_ONE_MIN_INTERVAL_MS - Date.now();
+    if (wait > 0) await sleep(wait);
+
+    const email = recipients[i].email;
+    let messageId = "";
+    let error: ResendErrorLike = null;
+    try {
+      const res = await sendOneWithRetry(
+        { ...messages[i], attachments: encoded },
+        idempotencyPrefix ? `${idempotencyPrefix}:${email}`.slice(0, 256) : undefined,
+      );
+      if (res.error) {
+        console.error("Marketing email (with attachments) send error:", res.error);
+        error = res.error;
+      }
+      messageId = res.data?.id ?? "";
+    } catch (e) {
+      console.error("Marketing email (with attachments) send exception:", e);
+      error = { name: "exception", message: "送信中にエラーが発生しました" };
+    }
+    lastDone = Date.now();
+
+    if (messageId) {
+      // 続きから送り直したとき、Resend は同じ鍵の 2 通目を送らずに 1 通目の id を返す。
+      // その宛先は前の回で記録済みなので、二重に数えない・記録しない。
+      const already = await prisma.emailLog.findFirst({ where: { messageId }, select: { id: true } });
+      if (already) {
+        result.alreadySent = (result.alreadySent ?? 0) + 1;
+      } else {
+        await prisma.emailLog.create({
+          data: { toEmail: email, subject, status: "sent", sentBy: sentBy || "", messageId },
+        });
+        result.sent += 1;
+      }
+      lastErrorName = "";
+      sameErrorCount = 0;
+      continue;
+    }
+
+    await prisma.emailLog.create({
+      data: { toEmail: email, subject, status: "failed", sentBy: sentBy || "", messageId: "" },
+    });
+    result.failed += 1;
+
+    if (isQuotaExceeded(error)) {
+      return {
+        reason: "error",
+        message: "メール送信サービスの送信数の上限（1日または1か月）に達したため止めました",
+        unsentEmails: recipients.slice(i + 1).map((r) => r.email),
+      };
+    }
+    const name = error?.name || "unknown";
+    sameErrorCount = name === lastErrorName ? sameErrorCount + 1 : 1;
+    lastErrorName = name;
+    if (sameErrorCount >= SAME_ERROR_STOP_AFTER) {
+      return {
+        reason: "error",
+        message: `同じ理由の送信失敗が続いたため止めました（${error?.message || name}）`,
+        unsentEmails: recipients.slice(i + 1).map((r) => r.email),
+      };
+    }
+  }
+  return null;
+}
+
 export async function sendMarketingEmail({
   recipients,
   subject,
   html,
   sentBy,
   defaultName,
+  attachments,
+  idempotencyPrefix,
+  deadline,
 }: SendMarketingEmailParams): Promise<SendMarketingEmailResult> {
   const result: SendMarketingEmailResult = { sent: 0, failed: 0, skipped: 0 };
   if (recipients.length === 0) return result;
@@ -646,6 +803,14 @@ export async function sendMarketingEmail({
       ...(footer.contactEmail ? { replyTo: footer.contactEmail } : {}),
     };
   });
+
+  if (attachments && attachments.length > 0) {
+    const stopped = await sendOneByOne(
+      messages, sendable, attachments, subject, sentBy, idempotencyPrefix, deadline, result,
+    );
+    if (stopped) result.stopped = stopped;
+    return result;
+  }
 
   const BATCH_SIZE = 100;
   for (let i = 0; i < messages.length; i += BATCH_SIZE) {
@@ -744,6 +909,8 @@ interface SendTestEmailParams {
   html: string;
   defaultName?: string;
   sentBy?: string;
+  // 本番の配信と同じファイルを付けて、届き方を確かめられるようにする
+  attachments?: EmailAttachment[];
 }
 
 // Send a single test email to `to` using sample merge-tag data.
@@ -754,6 +921,7 @@ export async function sendTestEmail({
   html,
   defaultName,
   sentBy,
+  attachments,
 }: SendTestEmailParams): Promise<{ success: boolean }> {
   const rendered = renderForRecipient(subject, html, PREVIEW_SAMPLE, defaultName);
   const testSubject = `[テスト送信] ${rendered.subject}`;
@@ -789,7 +957,11 @@ export async function sendTestEmail({
       subject: testSubject,
       html: fullHtml,
       ...(footer.contactEmail ? { replyTo: footer.contactEmail } : {}),
+      ...(attachments && attachments.length > 0
+        ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) }
+        : {}),
     });
+    if (result.error) console.error("Test email send error:", result.error);
     await prisma.emailLog.create({
       data: {
         toEmail: to,
@@ -799,7 +971,9 @@ export async function sendTestEmail({
         messageId: result.data?.id ?? "",
       },
     });
-    return { success: !!result };
+    // Resend は失敗しても例外を投げず error を返す（添付の形式で断られた場合など）ので、
+    // error の有無で成否を見る
+    return { success: !result.error };
   } catch (error) {
     console.error("Test email send error:", error);
     await prisma.emailLog.create({

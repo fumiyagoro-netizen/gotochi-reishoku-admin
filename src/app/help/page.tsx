@@ -574,7 +574,7 @@ export default async function HelpPage({ searchParams }: Props) {
           <AnnotatedShot shot={HELP_SHOTS.awards} alt="受賞一覧" items={legendItems("awards", role)} note="企業名・商品名は見本です。" />
         </ScreenBlock>
 
-        <ScreenBlock title="応募者へメール配信" who={[A, R]} role={role} description="エントリー一覧の「応募者へメール配信」から開きます。年度・審査状況・受賞枠で宛先を絞って、まとめて送ります。">
+        <ScreenBlock title="応募者へメール配信" who={[A, R]} role={role} description="エントリー一覧の「応募者へメール配信」から開きます。年度・審査状況・受賞枠で宛先を絞って、まとめて送ります。ファイル（PDF・画像・Word・Excel など。5個・合計4MBまで）を添付することもでき、添付すると1通ずつ送るため送り終わるまで数分かかります。">
           <AnnotatedShot shot={HELP_SHOTS.email} alt="応募者へメール配信" items={legendItems("email", role)} />
         </ScreenBlock>
 
@@ -587,7 +587,7 @@ export default async function HelpPage({ searchParams }: Props) {
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {(
             [
-              { title: "メール配信リスト", href: "/contacts", body: "連絡先の名簿です。リストに分けて管理し、一斉メールもここから送ります。開くと見出しは「見込み客・連絡先」と表示されます。送信時に特定のリストを除外できます。", who: [A, R] },
+              { title: "メール配信リスト", href: "/contacts", body: "連絡先の名簿です。リストに分けて管理し、一斉メールもここから送ります。開くと見出しは「見込み客・連絡先」と表示されます。送信時に特定のリストを除外できます。ファイル（PDF・画像・Word・Excel など。5個・合計4MBまで）を添付して送ることもでき、添付すると1通ずつ送るため送り終わるまで数分かかります。", who: [A, R] },
               { title: "追客リスト", href: "/prospects", body: "これから声をかけたい冷凍食品メーカーの一覧です。コンタクト状況、担当者、連絡先、メモを記録します。Excelからまとめて取り込めます。", who: [A, R, E] },
               { title: "流通企画", href: "/campaigns", body: "受賞商品を小売店・通販サイトで扱う企画（松屋銀座など）ごとに、企業の参加希望と事務局の確定（採用・見送り）を記録します。企業には担当者ごとの申請ページのURLを案内メールで届け、商品ごとに参加を答えてもらいます。トップの「参加状況」で、どの商品がどの企画に採用されたかを一覧できます。採用・見送りは企画のページの「採用・見送りを編集」で選び、「保存する」を押したときだけ反映されます。", who: [A, R, E] },
               { title: "フォーム", href: "/forms", body: "説明会の申込や資料請求などのフォームを作って公開できます。回答はこの画面に溜まります。", who: [A, R] },

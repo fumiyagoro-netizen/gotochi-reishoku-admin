@@ -9,6 +9,16 @@ import { CheckPill } from "@/components/ui/check-pill";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/field-controls";
 import { Send } from "@/components/ui/icons";
+import {
+  AttachmentField,
+  SendingProgressNote,
+  attachmentConfirmMessage,
+  buildMailRequestInit,
+  readMailJson,
+  sendButtonLabel,
+  useAttachmentFiles,
+  useChunkedMailSend,
+} from "@/components/mail-attachments";
 
 interface Award {
   id: number;
@@ -30,6 +40,17 @@ const PRIZE_LEVEL_OPTIONS = [
   { value: "金賞", label: "金賞" },
   { value: "最高金賞", label: "最高金賞" },
 ];
+
+// 添付ありの配信を始めたときの内容。続きから送るときはこれを使う
+type SendSnapshot = {
+  subject: string;
+  html: string;
+  defaultName: string;
+  awardIds: number[];
+  reviewStatuses: string[];
+  prizeLevels: string[];
+  files: File[];
+};
 
 function toggleInSet<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -64,6 +85,34 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
   const [testSending, setTestSending] = useState(false);
   const [testResult, setTestResult] = useState("");
   const [testError, setTestError] = useState("");
+
+  // 添付ファイル。付いているときは 1 通ずつの送信になるので、宛先を分けて送る
+  // （src/components/mail-attachments.tsx）。続きは始めたときと同じ内容・条件で送る。
+  const { files, fileError, addFiles, removeFile } = useAttachmentFiles();
+  const chunked = useChunkedMailSend<string, SendSnapshot>({
+    endpoint: "/api/entries/send",
+    buildPayload: (emails, snap, chunk) => ({
+      emails,
+      awardIds: snap.awardIds,
+      reviewStatuses: snap.reviewStatuses,
+      prizeLevels: snap.prizeLevels,
+      subject: snap.subject,
+      html: snap.html,
+      defaultName: snap.defaultName,
+      chunk,
+    }),
+    onError: setError,
+    onDone: (totals, snap) =>
+      setResult(
+        `${totals.sent}件送信しました（失敗${totals.failed}件、スキップ${totals.skipped}件、添付: ${snap.files.map((f) => f.name).join("、")}）`
+      ),
+  });
+  const busy = sending || chunked.sending;
+  // 結果・失敗はページの先頭に出る。送信ボタンはページの下にあるので、見える位置まで戻す
+  const messageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error || result) messageRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [error, result]);
 
   const subjectRef = useRef<HTMLInputElement>(null);
   const htmlRef = useRef<HTMLTextAreaElement>(null);
@@ -166,12 +215,11 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
     setTestError("");
     setTestResult("");
     try {
-      const res = await fetch("/api/entries/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject, html, defaultName, testEmail }),
-      });
-      const data = await res.json();
+      const res = await fetch(
+        "/api/entries/send",
+        buildMailRequestInit({ subject, html, defaultName, testEmail }, files)
+      );
+      const data = await readMailJson(res);
       if (data.success) {
         setTestResult(data.message);
       } else {
@@ -186,6 +234,11 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
+    if (chunked.hasResume) {
+      setError("");
+      await chunked.continueSend();
+      return;
+    }
     if (!canSend) return;
 
     const conditionLabel = [
@@ -206,6 +259,11 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
     ]
       .filter(Boolean)
       .join(" / ");
+
+    if (files.length > 0) {
+      await handleSendWithAttachments(conditionLabel);
+      return;
+    }
 
     if (
       !window.confirm(
@@ -244,6 +302,68 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
     }
   }
 
+  async function handleSendWithAttachments(conditionLabel: string) {
+    setError("");
+    setResult("");
+    const snapshot: SendSnapshot = {
+      subject,
+      html,
+      defaultName,
+      awardIds: Array.from(selectedAwardIds),
+      reviewStatuses: Array.from(selectedReviewStatuses),
+      prizeLevels: Array.from(selectedPrizeLevels),
+      files: [...files],
+    };
+    // 宛先（条件に合う人のメールアドレス）を取り、分けて送る。送る回ごとに、サーバが
+    // その時点の条件でもう一度絞り直すので、条件から外れた人には送られない。
+    let emails: string[] = [];
+    try {
+      const res = await fetch("/api/entries/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          countOnly: true,
+          withEmails: true,
+          awardIds: snapshot.awardIds,
+          reviewStatuses: snapshot.reviewStatuses,
+          prizeLevels: snapshot.prizeLevels,
+        }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setError(data.message || "宛先の取得に失敗しました");
+        return;
+      }
+      emails = data.emails as string[];
+    } catch {
+      setError("宛先の取得に失敗しました");
+      return;
+    }
+    if (emails.length === 0) {
+      setError("送信対象の応募者が見つかりません");
+      return;
+    }
+    if (
+      !window.confirm(
+        `${attachmentConfirmMessage(emails.length, files)}\n条件: ${conditionLabel}\n\nよろしいですか？`
+      )
+    )
+      return;
+    await chunked.start(emails, snapshot);
+  }
+
+  // 続きが残っているまま離れると、続きから送れなくなる（もう一度最初から送ると、届いた人に二重に届く）
+  function handleBack() {
+    if (
+      chunked.hasResume &&
+      !window.confirm(
+        "まだ送っていない宛先が残っています。このページを離れると「続きを送る」が使えなくなります。離れてよろしいですか？"
+      )
+    )
+      return;
+    window.location.href = "/entries";
+  }
+
   const tagButtons = (
     <div className="mb-1.5 flex gap-1.5">
       <Button variant="secondary" size="sm" onClick={() => insertTag("name")}>
@@ -267,8 +387,11 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
         </Alert>
       )}
 
-      {error && <Alert tone="danger">{error}</Alert>}
-      {result && <Alert tone="success">{result}</Alert>}
+      <div ref={messageRef} className="space-y-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        {result && <Alert tone="success">{result}</Alert>}
+        {chunked.progress && <SendingProgressNote progress={chunked.progress} />}
+      </div>
 
       <form onSubmit={handleSend} className="space-y-5">
         {/* Segment filter */}
@@ -386,6 +509,14 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
           </div>
         </Field>
 
+        <AttachmentField
+          files={files}
+          fileError={fileError}
+          onAdd={addFiles}
+          onRemove={removeFile}
+          disabled={busy}
+        />
+
         <Field
           label="名前が空のときの初期値"
           hint={<>{"{{name}}"} に値がなく、フォールバック指定もない場合に使われます。</>}
@@ -467,17 +598,27 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
         </Card>
 
         <div className="flex justify-end gap-2 pt-2">
-          <ButtonLink variant="secondary" href="/entries">
-            戻る
-          </ButtonLink>
+          {busy || chunked.hasResume ? (
+            <Button variant="secondary" onClick={handleBack} disabled={busy}>
+              戻る
+            </Button>
+          ) : (
+            <ButtonLink variant="secondary" href="/entries">
+              戻る
+            </ButtonLink>
+          )}
           <Button
             variant="primary"
             type="submit"
-            disabled={sending || !canSend}
-            loading={sending}
+            disabled={busy || (!canSend && !chunked.hasResume)}
+            loading={busy}
             icon={<Send />}
           >
-            {sending ? "送信中..." : "送信する"}
+            {chunked.sending
+              ? sendButtonLabel(true, chunked.progress, false)
+              : sending
+                ? "送信中..."
+                : sendButtonLabel(false, null, chunked.hasResume)}
           </Button>
         </div>
       </form>
