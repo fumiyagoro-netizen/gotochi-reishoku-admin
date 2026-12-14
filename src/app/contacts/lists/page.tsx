@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRole } from "@/lib/role-context";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { NoPermission } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
@@ -25,6 +25,8 @@ interface ContactListRow {
 
 export default function ContactListsPage() {
   const { permissions } = useRole();
+  // 個人情報を見られて、ダウンロードもできる人（API: src/app/api/contacts/export/route.ts）
+  const canDownloadList = permissions.canDownload && permissions.canSeePrivateInfo;
   const [lists, setLists] = useState<ContactListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -96,14 +98,21 @@ export default function ContactListsPage() {
                 <Td>{list.description}</Td>
                 <Td numeric>{list._count.memberships}件</Td>
                 <Td>
-                  {permissions.canEdit && (
-                    <Button
-                      variant="link"
-                      onClick={() => { setEditingList(list); setShowForm(true); }}
-                    >
-                      編集
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    {permissions.canEdit && (
+                      <Button
+                        variant="link"
+                        onClick={() => { setEditingList(list); setShowForm(true); }}
+                      >
+                        編集
+                      </Button>
+                    )}
+                    {canDownloadList && (
+                      <ButtonLink variant="link" external href={`/api/contacts/export?listId=${list.id}`}>
+                        Excelダウンロード
+                      </ButtonLink>
+                    )}
+                  </div>
                 </Td>
               </Tr>
             ))}
@@ -119,6 +128,11 @@ export default function ContactListsPage() {
             )}
           </tbody>
         </Table>
+      )}
+      {canDownloadList && lists.length > 0 && (
+        <p className="mt-3 text-caption text-ink-subtle">
+          Excelダウンロードには購読中の人だけが入ります（配信停止の人は入らないため、件数より少なくなることがあります）。
+        </p>
       )}
 
       {showForm && (

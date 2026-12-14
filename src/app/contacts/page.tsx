@@ -13,7 +13,7 @@ import { CheckPill } from "@/components/ui/check-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Checkbox, Input, Radio, Select, Textarea } from "@/components/ui/field-controls";
-import { BookUser, ListPlus, Mail, Plus, Search, Send, Trash2, Upload, X } from "@/components/ui/icons";
+import { BookUser, Download, ListPlus, Mail, Plus, Search, Send, Trash2, Upload, X } from "@/components/ui/icons";
 import { InlineConfirm } from "@/components/ui/inline-confirm";
 import { Modal } from "@/components/ui/modal";
 import { PageContainer, PageHeader } from "@/components/ui/page";
@@ -146,6 +146,17 @@ function ContactsPageInner() {
             <ButtonLink variant="ghost" href="/contacts/lists">
               リスト管理
             </ButtonLink>
+            {listId && permissions.canDownload && permissions.canSeePrivateInfo && (
+              <ButtonLink
+                variant="secondary"
+                external
+                href={`/api/contacts/export?listId=${encodeURIComponent(listId)}`}
+                icon={<Download />}
+                title="このリストの購読中の人を Excel で書き出します（配信停止の人は入りません）"
+              >
+                このリストをExcelで
+              </ButtonLink>
+            )}
             {permissions.canUpload && (
               <ButtonLink variant="secondary" href="/contacts/import" icon={<Upload />}>
                 CSVインポート

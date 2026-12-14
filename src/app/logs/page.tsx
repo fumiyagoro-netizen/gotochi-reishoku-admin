@@ -59,6 +59,7 @@ const ACTION_LABELS: Record<
   },
   invoice_mark: { label: "請求状況", tone: "info", dot: "bg-sky-500" },
   score: { label: "採点", tone: "info", dot: "bg-sky-500" },
+  download: { label: "ダウンロード", tone: "info", dot: "bg-sky-500" },
   unsubscribe: { label: "配信停止", tone: "outline", dot: "bg-zinc-400" },
   resubscribe: {
     label: "配信再開",
