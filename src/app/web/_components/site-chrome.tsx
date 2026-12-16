@@ -49,11 +49,13 @@ export function SiteFooter({ data, top, base }: { data: SitePublicData; top: str
           )}
         </div>
         <nav className="foot-links" aria-label="フッター">
+          <a href={`${base}/about`}>ご当地冷凍食品大賞とは</a>
           <a href={`${top}#overview`}>開催概要</a>
           {data.years.map((y) => (
             <a key={y.year} href={`${base}/winners/${y.year}`}>第{y.edition}回 受賞商品</a>
           ))}
           {!latestYear && <a href={`${top}#winners`}>受賞商品</a>}
+          <a href={`${base}/prefectures`}>都道府県から探す</a>
           <a href={`${base}/news`}>お知らせ</a>
           <a href="/entry">エントリー</a>
           <FormButton form={data.forms.contact} className="foot-link-btn">お問い合わせ</FormButton>

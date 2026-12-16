@@ -1,6 +1,16 @@
 import { notFound } from "next/navigation";
 import { loadSitePublicData } from "@/lib/site-public";
-import { PRIZE_STYLE, byPrizeThenId, editionRange, shareText, winnerOgImage, winnerPath, withWidth } from "@/lib/site-public-shared";
+import {
+  PRIZE_STYLE,
+  byPrizeThenId,
+  editionRange,
+  prefectureOf,
+  prefecturePath,
+  shareText,
+  winnerOgImage,
+  winnerPath,
+  withWidth,
+} from "@/lib/site-public-shared";
 import { siteBase } from "@/lib/site-links";
 import { excerpt, pageMeta } from "@/lib/site-meta";
 import { PUBLIC_SITE_ORIGIN } from "@/lib/site-host";
@@ -41,6 +51,30 @@ export async function generateMetadata({ params }: { params: Promise<{ year: str
   });
 }
 
+/**
+ * 検索エンジンや AI に「この商品が何の賞を受けたか・どこが作っているか」を伝える情報（画面には出ない）。
+ * ページに書いてあることだけを入れる（価格などエントリー時のほかの項目は公開していないので入れない）。
+ * 型を Product にすると、価格やレビューが無いため Google が「無効な商品スニペット」として Search Console に
+ * エラーを出す（2026-12 にリッチリザルト テストで確認）。そこでページ（WebPage）として書き、受賞は作り手に付ける
+ */
+function winnerLd(w: NonNullable<Awaited<ReturnType<typeof find>>["w"]>, pageUrl: string) {
+  const awards = [PRIZE_STYLE[w.prize].label, ...w.titles].map((t) => `第${w.edition}回 日本全国！ご当地冷凍食品大賞 ${t}（${w.name}）`);
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    url: pageUrl,
+    name: w.name,
+    inLanguage: "ja",
+    ...(w.photos[0] ? { primaryImageOfPage: { "@type": "ImageObject", url: `${PUBLIC_SITE_ORIGIN}${withWidth(w.photos[0], 1280)}` } } : {}),
+    about: {
+      "@type": "Thing",
+      name: w.name,
+      ...(w.appeal ? { description: w.appeal } : {}),
+    },
+    ...(w.company ? { mentions: { "@type": "Organization", name: w.company, award: awards } } : {}),
+  };
+}
+
 /** 受賞商品ごとのページ。商品名で検索した人や、受賞企業のサイトからのリンクの行き先 */
 export default async function WinnerPage({ params }: { params: Promise<{ year: string; id: string }> }) {
   const { year, id } = await params;
@@ -54,6 +88,10 @@ export default async function WinnerPage({ params }: { params: Promise<{ year: s
   const extraTitles = w.titles.filter((t) => !t.startsWith("グランプリ"));
   const voice = data.voices.find((v) => v.entryId === w.id);
   const pageUrl = `${PUBLIC_SITE_ORIGIN}${winnerPath(w)}`;
+  // 都道府県ページ（受賞商品のある県は必ずある。県名が47件のどれにも当たらないときはリンクにしない）
+  const pref = prefectureOf(w.prefecture);
+  const prefHref = pref ? `${base}${prefecturePath(pref.slug)}` : "";
+  const prefCount = pref ? data.winners.filter((x) => prefectureOf(x.prefecture) === pref).length : 0;
 
   // 前後の商品（年度別ページと同じ並び）
   const sameYear = data.winners.filter((x) => x.year === w.year).sort(byPrizeThenId);
@@ -74,14 +112,17 @@ export default async function WinnerPage({ params }: { params: Promise<{ year: s
   return (
     <>
       <JsonLd
-        data={breadcrumbLd(
-          [
-            { name: "トップ", path: "/" },
-            { name: `第${w.edition}回 受賞商品一覧`, path: `/winners/${w.year}` },
-            { name: w.name, path: winnerPath(w) },
-          ],
-          PUBLIC_SITE_ORIGIN,
-        )}
+        data={[
+          breadcrumbLd(
+            [
+              { name: "トップ", path: "/" },
+              { name: `第${w.edition}回 受賞商品一覧`, path: `/winners/${w.year}` },
+              { name: w.name, path: winnerPath(w) },
+            ],
+            PUBLIC_SITE_ORIGIN,
+          ),
+          winnerLd(w, pageUrl),
+        ]}
       />
       <SiteHeader top={top} />
       <div className="yp yp-page">
@@ -116,7 +157,11 @@ export default async function WinnerPage({ params }: { params: Promise<{ year: s
                 <a className="tag" href={yearPath}>第{w.edition}回 {editionRange(w.year)}</a>
               </div>
               <h1>{w.name}</h1>
-              <p className="wp-meta">{[w.company, w.prefecture].filter(Boolean).join("｜")}</p>
+              <p className="wp-meta">
+                {w.company}
+                {w.company && w.prefecture && "｜"}
+                {prefHref ? <a href={prefHref}>{w.prefecture}</a> : w.prefecture}
+              </p>
               {extraTitles.length > 0 && (
                 <div className="card-tags">
                   {extraTitles.map((t) => <span className="tag tag-gold" key={t}>{t}</span>)}
@@ -166,6 +211,9 @@ export default async function WinnerPage({ params }: { params: Promise<{ year: s
                   {samePref.map((x) => <WinnerCard key={x.id} w={x} />)}
                 </div>
               </WinnerList>
+              {prefHref && (
+                <p className="wp-more"><a className="link-more" href={prefHref}>{pref?.name}の受賞商品をすべて見る（{prefCount}品）</a></p>
+              )}
             </section>
           )}
 

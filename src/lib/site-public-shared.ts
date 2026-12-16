@@ -30,6 +30,53 @@ export function regionOf(prefecture: string): number | null {
   return hit === undefined ? null : REGION_OF[hit];
 }
 
+/**
+ * 都道府県ページ（/prefectures/akita など）の URL に使う名前。並びは REGION_OF と同じ北から南。
+ * 商品の都道府県は自由入力なので、ページの有無は必ず prefectureOf() でこの47件に寄せてから決める
+ */
+const PREF_SLUGS: [string, string][] = [
+  ["北海道", "hokkaido"], ["青森県", "aomori"], ["岩手県", "iwate"], ["宮城県", "miyagi"], ["秋田県", "akita"],
+  ["山形県", "yamagata"], ["福島県", "fukushima"], ["茨城県", "ibaraki"], ["栃木県", "tochigi"], ["群馬県", "gunma"],
+  ["埼玉県", "saitama"], ["千葉県", "chiba"], ["東京都", "tokyo"], ["神奈川県", "kanagawa"], ["新潟県", "niigata"],
+  ["山梨県", "yamanashi"], ["長野県", "nagano"], ["富山県", "toyama"], ["石川県", "ishikawa"], ["福井県", "fukui"],
+  ["岐阜県", "gifu"], ["静岡県", "shizuoka"], ["愛知県", "aichi"], ["三重県", "mie"], ["滋賀県", "shiga"],
+  ["京都府", "kyoto"], ["大阪府", "osaka"], ["兵庫県", "hyogo"], ["奈良県", "nara"], ["和歌山県", "wakayama"],
+  ["鳥取県", "tottori"], ["島根県", "shimane"], ["岡山県", "okayama"], ["広島県", "hiroshima"], ["山口県", "yamaguchi"],
+  ["徳島県", "tokushima"], ["香川県", "kagawa"], ["愛媛県", "ehime"], ["高知県", "kochi"], ["福岡県", "fukuoka"],
+  ["佐賀県", "saga"], ["長崎県", "nagasaki"], ["熊本県", "kumamoto"], ["大分県", "oita"], ["宮崎県", "miyazaki"],
+  ["鹿児島県", "kagoshima"], ["沖縄県", "okinawa"],
+];
+
+export type Prefecture = { name: string; slug: string; region: number };
+
+/** 47都道府県（北から南） */
+export const PREFECTURES: Prefecture[] = PREF_SLUGS.map(([name, slug]) => ({ name, slug, region: REGION_OF[name] }));
+
+/** 入力された都道府県名を47件のどれかに寄せる（「秋田」→秋田県）。分からなければ null */
+export function prefectureOf(raw: string): Prefecture | null {
+  const p = raw.trim();
+  if (!p) return null;
+  return PREFECTURES.find((x) => x.name === p) ?? PREFECTURES.find((x) => x.name.startsWith(p) || p.startsWith(x.name)) ?? null;
+}
+
+/** 都道府県ページ（公開ドメインのパス）。例: /prefectures/akita */
+export function prefecturePath(slug: string): string {
+  return `/prefectures/${slug}`;
+}
+
+/**
+ * 受賞商品を都道府県ごとに分ける（47件すべて、北から南の順）。受賞商品が1品以上ある県だけページを作る。
+ * 都道府県ページ・その一覧・サイトマップ・商品ページのリンクが同じ決まりで動くよう、ここだけで分ける
+ */
+export function winnersByPrefecture<W extends { prefecture: string }>(winners: W[]): { pref: Prefecture; winners: W[] }[] {
+  const groups = PREFECTURES.map((pref) => ({ pref, winners: [] as W[] }));
+  for (const w of winners) {
+    const p = prefectureOf(w.prefecture);
+    if (p) groups[PREFECTURES.indexOf(p)].winners.push(w);
+  }
+  return groups;
+}
+
 /** 賞の見た目。rank は表示順（グランプリが先頭） */
 export const PRIZE_STYLE = {
   gp: { label: "最高金賞", cls: "b-top", rank: 0 },

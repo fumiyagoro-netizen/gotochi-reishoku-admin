@@ -3,6 +3,8 @@ import { utcToJstDateInputValue } from "@/lib/award-dates";
 import { prisma } from "@/lib/prisma";
 import { PUBLIC_SITE_ORIGIN } from "@/lib/site-host";
 import { SITE_PUBLIC_REVALIDATE_SECONDS, SITE_PUBLIC_TAG } from "@/lib/site-cache";
+import { loadSitePublicData } from "@/lib/site-public";
+import { prefecturePath, winnersByPrefecture } from "@/lib/site-public-shared";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +38,16 @@ const loadSitemapUrls = unstable_cache(
 );
 
 export async function GET() {
-  const urls = await loadSitemapUrls();
+  // 都道府県ページは、ページ側と同じ決まり（公開サイトの受賞商品を都道府県に寄せて1品以上）で出す
+  const [base, { winners }] = await Promise.all([loadSitemapUrls(), loadSitePublicData()]);
+  const urls = [
+    ...base,
+    { loc: "/about" },
+    { loc: "/prefectures" },
+    ...winnersByPrefecture(winners)
+      .filter((g) => g.winners.length > 0)
+      .map((g) => ({ loc: prefecturePath(g.pref.slug) })),
+  ];
   const body =
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
     urls.map((u) => `  <url><loc>${PUBLIC_SITE_ORIGIN}${u.loc}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ""}</url>`).join("\n") +

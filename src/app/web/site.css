@@ -820,3 +820,51 @@ a.tile:hover .tile-in{box-shadow:0 36px 70px -30px rgba(11,37,69,.45)}
 .article h1{text-wrap:pretty}
 .article-body a{color:var(--blue);text-decoration:underline;text-underline-offset:3px;word-break:break-all}
 .article-body a:hover{color:var(--blue-deep)}
+
+/* ---------- 都道府県から探す（/prefectures）と都道府県ごとのページ ---------- */
+.pf-list{list-style:none;margin:0;padding:8px 0 clamp(36px,5vw,56px);display:grid;gap:14px}
+.pf-item{display:grid;grid-template-columns:180px minmax(0,1fr);gap:22px;background:var(--paper);border:1px solid var(--line-2);border-radius:var(--r-card);padding:16px;align-items:start}
+.pf-item > .ph{display:block;aspect-ratio:1;border-radius:12px}
+.pf-body{display:grid;gap:8px;justify-items:start;min-width:0}
+.pf-body h2{font-family:var(--disp);font-weight:700;font-size:1.15rem;line-height:1.45;word-break:auto-phrase}
+.pf-body h2 a{color:var(--ink);text-decoration:none}
+.pf-body h2 a:hover{color:var(--blue);text-decoration:underline}
+.pf-meta{margin:0;color:var(--mute);font-size:.85rem;line-height:1.6}
+.pf-appeal{margin:0;color:var(--ink-2);font-size:.9rem;line-height:1.85}
+.pf-body .link-more{font-size:.82rem;color:var(--blue)}
+.pf-near{padding-bottom:clamp(32px,5vw,52px)}
+.pf-near h2{font-family:var(--disp);font-weight:700;font-size:1.05rem;margin-bottom:12px}
+.pf-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.pf-chips a,.pf-chips span{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:7px 14px;font-family:var(--disp);font-weight:700;font-size:.85rem;line-height:1.4;color:var(--ink);text-decoration:none}
+.pf-chips a:hover{border-color:var(--ink)}
+.pf-chips small{font-family:var(--num);color:var(--mute);font-weight:700}
+.pf-chips .is-empty span{color:var(--mute);background:transparent;border-style:dashed}
+.pf-index{padding-top:18px}
+@media(max-width:640px){.pf-item{grid-template-columns:96px minmax(0,1fr);gap:14px;padding:12px}.pf-body h2{font-size:1rem}.pf-appeal{font-size:.85rem}}
+.wp-meta a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.wp-meta a:hover{color:var(--blue)}
+
+/* ---------- ご当地冷凍食品大賞とは・よくある質問（/about） ---------- */
+.ab-body{padding-bottom:clamp(40px,6vw,80px)}
+.ab-body > .ab-sec{max-width:900px}
+.ab-sec{padding-block:clamp(22px,3vw,34px)}
+.ab-sec > h2{font-family:var(--disp);font-weight:700;font-size:clamp(1.2rem,2.2vw,1.5rem);line-height:1.45;margin-bottom:16px}
+.ab-sec > p{color:var(--ink-2);line-height:2;margin:0 0 1em}
+.ab-editions{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.ab-editions li{background:var(--paper);border:1px solid var(--line-2);border-radius:var(--r-card);padding:18px 22px}
+.ab-editions h3{font-family:var(--disp);font-weight:700;font-size:1.02rem;margin-bottom:6px}
+.ab-editions p{margin:0;color:var(--ink-2);font-size:.92rem;line-height:1.8}
+.ab-editions a{color:var(--blue)}
+.ab-counts{color:var(--mute)!important;font-size:.82rem!important}
+.ab-judges{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.ab-judges li{color:var(--ink-2);line-height:1.7}
+.ab-judges b{font-family:var(--disp);color:var(--ink)}
+.ab-judges span{font-size:.85rem;color:var(--mute)}
+.ab-judges small{display:block;font-size:.82rem;color:var(--mute)}
+.ab-faq{display:grid;gap:12px}
+.ab-qa{background:var(--paper);border:1px solid var(--line-2);border-radius:var(--r-card);padding:20px 22px}
+.ab-qa h3{font-family:var(--disp);font-weight:700;font-size:1rem;line-height:1.6;margin-bottom:8px;display:flex;gap:10px}
+.ab-qa h3::before{content:"Q";font-family:var(--num);font-weight:800;color:var(--blue);flex:none}
+.ab-qa p{margin:0;color:var(--ink-2);font-size:.93rem;line-height:1.95}
+.ab-qa .ab-link{margin-top:8px}
+.ab-qa .link-more{color:var(--blue);font-size:.85rem}
