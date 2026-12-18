@@ -122,15 +122,40 @@ export default function LoginPage() {
         </div>
 
         <Card padding="none" className="p-8">
-          <form onSubmit={handleSubmit}>
-            <h2 className="mb-5 text-sm font-medium text-ink-subtle">ログイン</h2>
+          <h2 className="mb-5 text-sm font-medium text-ink-subtle">ログイン</h2>
 
-            {error && (
-              <div className="mb-4">
-                <Alert tone="danger">{error}</Alert>
+          {error && (
+            <div className="mb-4">
+              <Alert tone="danger">{error}</Alert>
+            </div>
+          )}
+
+          {/* パスキーを上に置く（登録済みの人はボタン1つで入れる）。対応していないブラウザではパスワードだけ */}
+          {passkeySupported && (
+            <>
+              <Button
+                variant="primary"
+                size="md"
+                className="w-full"
+                icon={<Fingerprint />}
+                onClick={handlePasskeyLogin}
+                loading={passkeyLoading}
+                disabled={passkeyLoading || loading}
+              >
+                {passkeyLoading ? "確認中..." : "パスキーでログイン"}
+              </Button>
+              <p className="mt-2 text-center text-caption text-ink-faint">
+                パスキーは「アカウント」画面で登録できます
+              </p>
+              <div className="my-5 flex items-center gap-3 text-caption text-ink-faint">
+                <span className="h-px flex-1 bg-line" />
+                またはパスワードで
+                <span className="h-px flex-1 bg-line" />
               </div>
-            )}
+            </>
+          )}
 
+          <form onSubmit={handleSubmit}>
             <div className="space-y-4">
               <Field label="メールアドレス">
                 <Input
@@ -158,40 +183,16 @@ export default function LoginPage() {
             </div>
 
             <Button
-              variant="primary"
+              variant={passkeySupported ? "secondary" : "primary"}
               size="md"
               type="submit"
               className="mt-6 w-full"
               loading={loading}
-              disabled={loading}
+              disabled={loading || passkeyLoading}
             >
               {loading ? "ログイン中..." : "ログイン"}
             </Button>
           </form>
-
-          {passkeySupported && (
-            <>
-              <div className="my-5 flex items-center gap-3 text-caption text-ink-faint">
-                <span className="h-px flex-1 bg-line" />
-                または
-                <span className="h-px flex-1 bg-line" />
-              </div>
-              <Button
-                variant="secondary"
-                size="md"
-                className="w-full"
-                icon={<Fingerprint />}
-                onClick={handlePasskeyLogin}
-                loading={passkeyLoading}
-                disabled={passkeyLoading || loading}
-              >
-                {passkeyLoading ? "確認中..." : "パスキーでログイン"}
-              </Button>
-              <p className="mt-2 text-center text-caption text-ink-faint">
-                パスキーは「アカウント」画面で登録できます
-              </p>
-            </>
-          )}
         </Card>
       </div>
 
