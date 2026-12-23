@@ -193,7 +193,7 @@ const TASKS: Record<TaskKey, { title: string; body: string; href: string; howto?
   },
   mail: {
     title: "応募者へのメール",
-    body: "審査状況や受賞枠で宛先を絞って、まとめてメールを送れます。",
+    body: "審査状況や受賞枠、審査員特別賞で宛先を絞って、まとめてメールを送れます。",
     href: "/entries/email",
     howto: "howto-mail",
     icon: Mail,
@@ -525,8 +525,8 @@ export default async function HelpPage({ searchParams }: Props) {
               { title: "2次審査用の商品が届いたら記録する", body: "事務局で受け取ったその場で「2次審査商品到着」を押します。", mark: <ItemArrivalBadge status="second_arrived" size="sm" />, who: [A, R, E] as Role[] },
               { title: "2次審査の結果を記録する", body: "「2次審査通過」または「選外」を押します。", mark: <ReviewBadge status="second_passed" size="sm" />, who: [A] as Role[] },
               { title: "最終審査用の商品が届いたら記録する", body: "「最終審査商品到着」を押します。", mark: <ItemArrivalBadge status="final_arrived" size="sm" />, who: [A, R, E] as Role[] },
-              { title: "受賞を決める", body: "「受賞を設定」から最高金賞・金賞・銀賞・銅賞を選びます。グランプリは最高金賞のなかから1点だけ、審査員特別賞は賞の名前を添えて設定します。", mark: <PrizeBadge prizeLevel="金賞" size="sm" />, who: [A] as Role[] },
-              { title: "応募者へご連絡する", body: "審査状況や受賞枠で宛先を絞って、まとめてメールを送ります。", mark: null, who: [A, R] as Role[] },
+              { title: "受賞を決める", body: "「受賞を設定」から最高金賞・金賞・銀賞・銅賞を選びます。グランプリは最高金賞のなかから1点だけ。審査員特別賞は、受賞の横の「＋審査員特別賞」から賞の名前を添えて付けます（賞とのダブル受賞）。", mark: <PrizeBadge prizeLevel="金賞" size="sm" />, who: [A] as Role[] },
+              { title: "応募者へご連絡する", body: "審査状況や受賞枠、審査員特別賞で宛先を絞って、まとめてメールを送ります。", mark: null, who: [A, R] as Role[] },
             ] satisfies { title: string; body: string; mark: ReactNode; who: Role[] | null }[]
           ).map((s, i, all) => (
             <li key={s.title} className="relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-4">
@@ -574,7 +574,7 @@ export default async function HelpPage({ searchParams }: Props) {
           <AnnotatedShot shot={HELP_SHOTS.awards} alt="受賞一覧" items={legendItems("awards", role)} note="企業名・商品名は見本です。" />
         </ScreenBlock>
 
-        <ScreenBlock title="応募者へメール配信" who={[A, R]} role={role} description="エントリー一覧の「応募者へメール配信」から開きます。年度・審査状況・受賞枠で宛先を絞って、まとめて送ります。ファイル（PDF・画像・Word・Excel など。5個・合計4MBまで）を添付することもでき、添付すると1通ずつ送るため送り終わるまで数分かかります。">
+        <ScreenBlock title="応募者へメール配信" who={[A, R]} role={role} description="エントリー一覧の「応募者へメール配信」から開きます。年度・審査状況・受賞枠で宛先を絞って、まとめて送ります。「審査員特別賞を受けた人だけ」を選ぶと、審査員特別賞の受賞者に絞れます。ファイル（PDF・画像・Word・Excel など。5個・合計4MBまで）を添付することもでき、添付すると1通ずつ送るため送り終わるまで数分かかります。">
           <AnnotatedShot shot={HELP_SHOTS.email} alt="応募者へメール配信" items={legendItems("email", role)} />
         </ScreenBlock>
 
@@ -674,9 +674,9 @@ export default async function HelpPage({ searchParams }: Props) {
               "エントリー詳細を開きます",
               <>「1次審査通過」「2次審査通過」「選外」<Ref>詳細⑤</Ref>から押します</>,
               <>受賞が決まったら「受賞を設定」<Ref>詳細④</Ref>から賞を選びます</>,
-              "グランプリは最高金賞のなかから1点だけ、審査員特別賞は賞の名前を添えて設定します",
+              "グランプリは最高金賞のなかから1点だけ。審査員特別賞は、受賞の横の「＋審査員特別賞」から賞の名前を添えて付けます",
             ]}
-            tip="まとめて設定するときは、一覧でチェックを入れて一括設定します。最高金賞を外すと、グランプリの称号も自動で外れます。"
+            tip="まとめて設定するときは、一覧でチェックを入れて一括設定します。最高金賞を外すと、グランプリの称号も自動で外れます。受賞を取り消すと、審査員特別賞も外れます。"
           />
           <Recipe
             id="howto-pdf"
@@ -710,7 +710,7 @@ export default async function HelpPage({ searchParams }: Props) {
             role={role}
             steps={[
               <>エントリー一覧の「応募者へメール配信」<Ref>一覧③</Ref>を押します</>,
-              <>年度<Ref>配信①</Ref>を選び、必要なら審査状況・受賞枠<Ref>配信②③</Ref>で絞ります</>,
+              <>年度<Ref>配信①</Ref>を選び、必要なら審査状況・受賞枠<Ref>配信②③</Ref>・審査員特別賞で絞ります</>,
               <>対象人数<Ref>配信④</Ref>を確認します</>,
               <>件名と本文を書きます。<Ref>配信⑤</Ref>のボタンでお名前・会社名を差し込めます</>,
               <strong key="check" className="font-semibold">プレビュー<Ref>配信⑥</Ref>とテスト送信<Ref>配信⑦</Ref>で必ず確認します</strong>,

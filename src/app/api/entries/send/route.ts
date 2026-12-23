@@ -28,7 +28,9 @@ function parseFilter(body: Record<string, unknown>): EntrySegmentFilter {
   const prizeLevels = Array.isArray(body.prizeLevels)
     ? (body.prizeLevels as unknown[]).filter((v): v is string => typeof v === "string")
     : [];
-  return { awardIds, reviewStatuses, prizeLevels };
+  // 画面の「審査員特別賞」。true のときだけ絞る（古い画面から来て項目が無ければ絞らない）
+  const specialAward = body.specialAward === true;
+  return { awardIds, reviewStatuses, prizeLevels, specialAward };
 }
 
 // Separate delivery flow for award applicants (Entry), independent of the
@@ -195,7 +197,9 @@ export async function POST(request: NextRequest) {
 
     const filterSummary = `年度:${filter.awardIds.join(",")} 審査状況:${
       filter.reviewStatuses.length ? filter.reviewStatuses.join(",") : "指定なし"
-    } 受賞枠:${filter.prizeLevels.length ? filter.prizeLevels.join(",") : "指定なし"}`;
+    } 受賞枠:${filter.prizeLevels.length ? filter.prizeLevels.join(",") : "指定なし"}${
+      filter.specialAward ? " 審査員特別賞:受賞者のみ" : ""
+    }`;
 
     await writeAuditLog({
       userId: user?.userId,

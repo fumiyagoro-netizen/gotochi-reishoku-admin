@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getRoleFromRequest, getPermissions } from "@/lib/role";
 import { getUserFromRequest } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
+import { SPECIAL_AWARD_TITLE } from "@/lib/prize-shared";
 
 const VALID_PRIZES = ["最高金賞", "金賞", "銀賞", "銅賞", ""];
 
@@ -39,6 +40,15 @@ export async function POST(request: NextRequest) {
       data: { prizeLevel },
     });
 
+    // 審査員特別賞はどれかの賞とのダブル受賞。受賞を取り消したら一緒に外す（api/entries/[id] の PATCH と同じ）
+    const specialRemoved = prizeLevel
+      ? 0
+      : (
+          await prisma.entryTitle.deleteMany({
+            where: { entryId: { in: entryIds.map(Number) }, name: SPECIAL_AWARD_TITLE },
+          })
+        ).count;
+
     // Audit log
     const user = await getUserFromRequest(request);
     await writeAuditLog({
@@ -49,7 +59,8 @@ export async function POST(request: NextRequest) {
       targetId: entryIds.join(","),
       detail: prizeLevel
         ? `${result.count}件に「${prizeLevel}」を設定`
-        : `${result.count}件の受賞を取り消し`,
+        : `${result.count}件の受賞を取り消し` +
+          (specialRemoved > 0 ? `（審査員特別賞${specialRemoved}件も取消）` : ""),
     });
 
     return NextResponse.json({

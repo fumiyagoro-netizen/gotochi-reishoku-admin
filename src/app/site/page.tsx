@@ -38,7 +38,7 @@ export default async function SiteHomePage() {
     prisma.sitePartner.count({ where: { isPublished: true } }),
     prisma.siteMedia.count({ where: { isPublished: true } }),
     prisma.auditLog.findMany({
-      where: { action: { in: ["site", "site_award", "site_import", "grand_prix"] } },
+      where: { action: { in: ["site", "site_award", "site_import", "grand_prix", "special_award"] } },
       orderBy: { createdAt: "desc" },
       take: 8,
       select: { createdAt: true, detail: true, userEmail: true },

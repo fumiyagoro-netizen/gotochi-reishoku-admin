@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { SPECIAL_AWARD_TITLE } from "./prize-shared";
 
 /**
  * Applicant (Entry) email segment resolver.
@@ -21,6 +22,9 @@ export interface EntrySegmentFilter {
   /** Entry.prizeLevel exact values to include: "" | "銅賞" | "銀賞" | "金賞" | "最高金賞".
    *  Empty array = no restriction on this axis. */
   prizeLevels: string[];
+  /** true = 審査員特別賞（EntryTitle name="審査員特別賞"）が付いたエントリーだけ。
+   *  年度・審査状況・受賞枠とは「かつ」で効く（受賞枠を選ばなければ、特別賞を受けた全員）。 */
+  specialAward: boolean;
 }
 
 export interface EntrySegmentRecipient {
@@ -73,13 +77,15 @@ export async function resolveEntrySegment(
       reviewStatus: true,
       prizeLevel: true,
       answeredAt: true,
+      titles: { where: { name: SPECIAL_AWARD_TITLE }, select: { id: true } },
     },
   });
 
   const matched = candidates.filter(
     (e) =>
       reviewStatusMatches(e.reviewStatus, filter.reviewStatuses) &&
-      prizeLevelMatches(e.prizeLevel, filter.prizeLevels)
+      prizeLevelMatches(e.prizeLevel, filter.prizeLevels) &&
+      (!filter.specialAward || e.titles.length > 0)
   );
 
   const byEmail = new Map<

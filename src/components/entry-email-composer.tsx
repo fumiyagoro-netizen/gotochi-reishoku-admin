@@ -49,6 +49,7 @@ type SendSnapshot = {
   awardIds: number[];
   reviewStatuses: string[];
   prizeLevels: string[];
+  specialAward: boolean;
   files: File[];
 };
 
@@ -63,6 +64,8 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
   const [selectedAwardIds, setSelectedAwardIds] = useState<Set<number>>(new Set());
   const [selectedReviewStatuses, setSelectedReviewStatuses] = useState<Set<string>>(new Set());
   const [selectedPrizeLevels, setSelectedPrizeLevels] = useState<Set<string>>(new Set());
+  // 審査員特別賞を受けた人だけに絞る（年度・審査状況・受賞枠と「かつ」）
+  const [specialAwardOnly, setSpecialAwardOnly] = useState(false);
 
   const [count, setCount] = useState<number | null>(null);
   const [countLoading, setCountLoading] = useState(false);
@@ -96,6 +99,7 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
       awardIds: snap.awardIds,
       reviewStatuses: snap.reviewStatuses,
       prizeLevels: snap.prizeLevels,
+      specialAward: snap.specialAward,
       subject: snap.subject,
       html: snap.html,
       defaultName: snap.defaultName,
@@ -148,6 +152,7 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
           awardIds: Array.from(selectedAwardIds),
           reviewStatuses: Array.from(selectedReviewStatuses),
           prizeLevels: Array.from(selectedPrizeLevels),
+          specialAward: specialAwardOnly,
         }),
       })
         .then((res) => res.json())
@@ -159,7 +164,7 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
         .finally(() => setCountLoading(false));
     }, 300);
     return () => clearTimeout(timer);
-  }, [selectedAwardIds, selectedReviewStatuses, selectedPrizeLevels]);
+  }, [selectedAwardIds, selectedReviewStatuses, selectedPrizeLevels, specialAwardOnly]);
 
   const hasRejected = selectedReviewStatuses.has("rejected");
   const canSend = selectedAwardIds.size > 0 && !!count && count > 0;
@@ -256,6 +261,7 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
             .map((o) => o.label)
             .join("・")}`
         : null,
+      specialAwardOnly ? "審査員特別賞: 受賞者のみ" : null,
     ]
       .filter(Boolean)
       .join(" / ");
@@ -284,6 +290,7 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
           awardIds: Array.from(selectedAwardIds),
           reviewStatuses: Array.from(selectedReviewStatuses),
           prizeLevels: Array.from(selectedPrizeLevels),
+          specialAward: specialAwardOnly,
           subject,
           html,
           defaultName,
@@ -312,6 +319,7 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
       awardIds: Array.from(selectedAwardIds),
       reviewStatuses: Array.from(selectedReviewStatuses),
       prizeLevels: Array.from(selectedPrizeLevels),
+      specialAward: specialAwardOnly,
       files: [...files],
     };
     // 宛先（条件に合う人のメールアドレス）を取り、分けて送る。送る回ごとに、サーバが
@@ -327,6 +335,7 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
           awardIds: snapshot.awardIds,
           reviewStatuses: snapshot.reviewStatuses,
           prizeLevels: snapshot.prizeLevels,
+          specialAward: snapshot.specialAward,
         }),
       });
       const data = await res.json();
@@ -447,6 +456,18 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
                   </CheckPill>
                 ))}
               </div>
+            </div>
+
+            <div>
+              <FieldLabel>審査員特別賞（未選択＝絞り込まない）</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                <CheckPill checked={specialAwardOnly} onChange={() => setSpecialAwardOnly((v) => !v)}>
+                  審査員特別賞を受けた人だけ
+                </CheckPill>
+              </div>
+              <p className="mt-1.5 text-caption leading-5 text-ink-subtle">
+                選ぶと、上の年度・審査状況・受賞枠に合う人のうち、審査員特別賞を受けた人だけに送ります。受賞枠を選ばなければ、審査員特別賞を受けた人全員です。
+              </p>
             </div>
 
             <div className="border-t border-line pt-4">

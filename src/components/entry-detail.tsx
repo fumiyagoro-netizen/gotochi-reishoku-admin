@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { DeleteEntryButton } from "./delete-entry-button";
 import { PdfDownloadButton } from "./pdf-download-button";
 import { PrizeSelector } from "./prize-selector";
+import { SpecialAwardEditor, type SpecialAward } from "./special-award-editor";
 import { ReviewStatusSelector, ReviewBadge } from "./review-status-selector";
 import { ItemArrivalSelector, ItemArrivalBadge } from "./item-arrival-selector";
 import { EntryComments, type EntryCommentData } from "./entry-comments";
@@ -69,6 +70,7 @@ export function EntryDetail({
   currentUserId,
   score,
   grandPrix = false,
+  specialAwards = [],
   invoice,
   nav,
 }: {
@@ -79,6 +81,8 @@ export function EntryDetail({
   score: EntryScoreData | null;
   /** グランプリ（称号）が付いているか */
   grandPrix?: boolean;
+  /** 審査員特別賞（賞とのダブル受賞）。note は賞の名前 */
+  specialAwards?: SpecialAward[];
   /** 請求状況。canSeeInvoiceStatus の人にだけサーバーが渡す（src/app/entries/[id]/page.tsx） */
   invoice?: { status: InvoiceStatus | null; latestId: number | null; manual: boolean };
   /** 前へ／次へと戻り先。開いた一覧と同じ並び順（src/lib/entry-nav.ts、src/app/entries/[id]/page.tsx） */
@@ -237,6 +241,17 @@ export function EntryDetail({
                       </Badge>
                     )
                   ) : null}
+                </div>
+                <div className="empty:hidden">
+                  <SpecialAwardEditor
+                    // 受賞を変えた・取り消した（審査員特別賞も外れる）あとの読み直しで、中身を入れ替える。
+                    // entry は編集用に手元で持っているので、受賞の有無はサーバーから来た initialEntry で見る
+                    key={`${initialEntry.prizeLevel}:${specialAwards.map((a) => a.id).join(",")}`}
+                    entryId={entry.id}
+                    hasPrize={!!initialEntry.prizeLevel}
+                    initial={specialAwards}
+                    canEdit={permissions.canSetPrize}
+                  />
                 </div>
                 <div className="flex flex-wrap items-center gap-2 empty:hidden">
                   {permissions.canSetPrize ? (

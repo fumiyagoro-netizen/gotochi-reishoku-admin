@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { Ban, CircleCheck, Package, PackageCheck, Receipt, Trophy } from "./icons";
-import { GRAND_PRIX_BADGE_CLASS, PRIZE_BADGE_CLASS, isPrizeLevel } from "@/lib/prize-shared";
+import {
+  GRAND_PRIX_BADGE_CLASS,
+  PRIZE_BADGE_CLASS,
+  SPECIAL_AWARD_BADGE_CLASS,
+  isPrizeLevel,
+  specialAwardLabel,
+} from "@/lib/prize-shared";
 import {
   REVIEW_BADGE_CLASS,
   REVIEW_STATUSES,
@@ -100,6 +106,15 @@ export function GrandPrixBadge({ size }: { size?: BadgeSize }) {
   return (
     <Badge tone="custom" size={size} className={GRAND_PRIX_BADGE_CLASS} icon={<Trophy />}>
       グランプリ
+    </Badge>
+  );
+}
+
+/** 審査員特別賞（称号）。賞の名前があれば「審査員特別賞（西川剛史賞）」 */
+export function SpecialAwardBadge({ note, size }: { note: string; size?: BadgeSize }) {
+  return (
+    <Badge tone="custom" size={size} className={SPECIAL_AWARD_BADGE_CLASS} icon={<Trophy />}>
+      {specialAwardLabel(note)}
     </Badge>
   );
 }

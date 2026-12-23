@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getRoleFromRequest, getPermissions } from "@/lib/role";
 import { getUserFromRequest } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
-import { GRAND_PRIX_PRIZE_LEVEL, GRAND_PRIX_TITLE } from "@/lib/prize-shared";
+import { GRAND_PRIX_PRIZE_LEVEL, GRAND_PRIX_TITLE, SPECIAL_AWARD_TITLE } from "@/lib/prize-shared";
 import { sendEmail } from "@/lib/email";
 import { ITEM_ARRIVAL_LABELS, parseItemArrivalStatuses } from "@/lib/item-arrival-shared";
 
@@ -146,6 +146,11 @@ export async function PATCH(
     if ("prizeLevel" in body && data.prizeLevel !== GRAND_PRIX_PRIZE_LEVEL) {
       const removed = await prisma.entryTitle.deleteMany({ where: { entryId, name: GRAND_PRIX_TITLE } });
       if (removed.count > 0) changes.push("グランプリ: 取消（最高金賞ではなくなったため）");
+    }
+    // 審査員特別賞はどれかの賞とのダブル受賞。受賞を取り消したら一緒に外す（賞が変わるだけなら残す）
+    if ("prizeLevel" in body && !data.prizeLevel) {
+      const removed = await prisma.entryTitle.deleteMany({ where: { entryId, name: SPECIAL_AWARD_TITLE } });
+      if (removed.count > 0) changes.push(`審査員特別賞: ${removed.count}件取消（受賞を取り消したため）`);
     }
 
     // Audit log

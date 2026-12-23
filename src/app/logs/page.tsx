@@ -47,6 +47,12 @@ const ACTION_LABELS: Record<
     className: "bg-amber-50 text-amber-800 ring-amber-600/25",
     dot: "bg-amber-500",
   },
+  special_award: {
+    label: "審査員特別賞",
+    tone: "custom",
+    className: "bg-violet-50 text-violet-800 ring-violet-600/25",
+    dot: "bg-violet-500",
+  },
   site: { label: "サイト公開", tone: "info", dot: "bg-sky-500" },
   site_award: { label: "サイト年度設定", tone: "info", dot: "bg-sky-500" },
   site_import: { label: "取り込み", tone: "info", dot: "bg-sky-500" },

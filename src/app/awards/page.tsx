@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { resolveAwardId, resolveAwardYear } from "@/lib/award";
 import Link from "next/link";
-import { PRIZE_LEVELS, PRIZE_DOT_CLASS, GRAND_PRIX_TITLE, isPrizeLevel } from "@/lib/prize-shared";
+import { PRIZE_LEVELS, PRIZE_DOT_CLASS, GRAND_PRIX_TITLE, SPECIAL_AWARD_TITLE, isPrizeLevel } from "@/lib/prize-shared";
 import { PageContainer, PageHeader } from "@/components/ui/page";
 import { FilterTile } from "@/components/ui/filter-tile";
 import { Table, Th, Td, Tr, Thumb } from "@/components/ui/table";
-import { Badge, GrandPrixBadge, PrizeBadge } from "@/components/ui/badge";
+import { Badge, GrandPrixBadge, PrizeBadge, SpecialAwardBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/pagination";
 import { awardsContext, compareAwards, entryDetailQuery, entryListWhere } from "@/lib/entry-nav";
@@ -52,7 +52,12 @@ export default async function AwardsPage({ searchParams }: Props) {
           where: { imageType: "main" },
           take: 1,
         },
-        titles: { where: { name: GRAND_PRIX_TITLE }, select: { id: true } },
+        // グランプリと審査員特別賞。どちらかは name で見分ける（件数でグランプリと決めない）
+        titles: {
+          where: { name: { in: [GRAND_PRIX_TITLE, SPECIAL_AWARD_TITLE] } },
+          select: { id: true, name: true, note: true },
+          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        },
       },
     }),
     prisma.entry.groupBy({
@@ -69,7 +74,11 @@ export default async function AwardsPage({ searchParams }: Props) {
 
   const total = allEntries.length;
   const sortedEntries = allEntries
-    .map((e) => ({ ...e, grandPrix: e.titles.length > 0 }))
+    .map((e) => ({
+      ...e,
+      grandPrix: e.titles.some((t) => t.name === GRAND_PRIX_TITLE),
+      specialAwards: e.titles.filter((t) => t.name === SPECIAL_AWARD_TITLE),
+    }))
     .sort(compareAwards)
     .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -131,7 +140,10 @@ export default async function AwardsPage({ searchParams }: Props) {
                   ) : (
                     <Badge tone="neutral">{entry.prizeLevel}</Badge>
                   )}
-                  {entry.titles.length > 0 && <GrandPrixBadge />}
+                  {entry.grandPrix && <GrandPrixBadge />}
+                  {entry.specialAwards.map((t) => (
+                    <SpecialAwardBadge key={t.id} note={t.note} />
+                  ))}
                 </div>
               </Td>
               <Td primary>

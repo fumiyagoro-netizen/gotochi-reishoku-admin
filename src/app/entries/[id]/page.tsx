@@ -4,7 +4,7 @@ import { getCurrentRole, getPermissions } from "@/lib/role";
 import { getCachedCurrentUser } from "@/lib/auth";
 import { maskEntryPrivateFields } from "@/lib/entry-privacy";
 import { EntryDetail } from "@/components/entry-detail";
-import { GRAND_PRIX_TITLE } from "@/lib/prize-shared";
+import { GRAND_PRIX_TITLE, SPECIAL_AWARD_TITLE } from "@/lib/prize-shared";
 import { invoiceStatusOf } from "@/lib/invoice-status-shared";
 import { parseScores } from "@/lib/entry-score-shared";
 import { resolveAwardYear } from "@/lib/award";
@@ -26,7 +26,7 @@ export default async function EntryDetailPage({ params, searchParams }: Props) {
     where: { id: entryId },
     include: {
       images: { orderBy: { sortOrder: "asc" } },
-      titles: { select: { name: true } },
+      titles: { select: { id: true, name: true, note: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
     },
   });
 
@@ -113,6 +113,9 @@ export default async function EntryDetailPage({ params, searchParams }: Props) {
       currentUserId={currentUser?.userId}
       score={score}
       grandPrix={entry.titles.some((t) => t.name === GRAND_PRIX_TITLE)}
+      specialAwards={entry.titles
+        .filter((t) => t.name === SPECIAL_AWARD_TITLE)
+        .map((t) => ({ id: t.id, note: t.note }))}
       invoice={
         invoices
           ? {
