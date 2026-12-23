@@ -198,7 +198,7 @@ export async function POST(request: NextRequest) {
     const filterSummary = `年度:${filter.awardIds.join(",")} 審査状況:${
       filter.reviewStatuses.length ? filter.reviewStatuses.join(",") : "指定なし"
     } 受賞枠:${filter.prizeLevels.length ? filter.prizeLevels.join(",") : "指定なし"}${
-      filter.specialAward ? " 審査員特別賞:受賞者のみ" : ""
+      filter.specialAward ? " 受賞枠に審査員特別賞を含む" : ""
     }`;
 
     await writeAuditLog({

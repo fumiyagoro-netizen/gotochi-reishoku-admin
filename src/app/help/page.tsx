@@ -574,7 +574,7 @@ export default async function HelpPage({ searchParams }: Props) {
           <AnnotatedShot shot={HELP_SHOTS.awards} alt="受賞一覧" items={legendItems("awards", role)} note="企業名・商品名は見本です。" />
         </ScreenBlock>
 
-        <ScreenBlock title="応募者へメール配信" who={[A, R]} role={role} description="エントリー一覧の「応募者へメール配信」から開きます。年度・審査状況・受賞枠で宛先を絞って、まとめて送ります。「審査員特別賞を受けた人だけ」を選ぶと、審査員特別賞の受賞者に絞れます。ファイル（PDF・画像・Word・Excel など。5個・合計4MBまで）を添付することもでき、添付すると1通ずつ送るため送り終わるまで数分かかります。">
+        <ScreenBlock title="応募者へメール配信" who={[A, R]} role={role} description="エントリー一覧の「応募者へメール配信」から開きます。年度・審査状況・受賞枠で宛先を絞って、まとめて送ります。受賞枠には「審査員特別賞」も並んでいて、たとえば金賞・最高金賞・審査員特別賞を選ぶと、そのどれかに当てはまる人全員に送れます。ファイル（PDF・画像・Word・Excel など。5個・合計4MBまで）を添付することもでき、添付すると1通ずつ送るため送り終わるまで数分かかります。">
           <AnnotatedShot shot={HELP_SHOTS.email} alt="応募者へメール配信" items={legendItems("email", role)} />
         </ScreenBlock>
 
@@ -710,7 +710,7 @@ export default async function HelpPage({ searchParams }: Props) {
             role={role}
             steps={[
               <>エントリー一覧の「応募者へメール配信」<Ref>一覧③</Ref>を押します</>,
-              <>年度<Ref>配信①</Ref>を選び、必要なら審査状況・受賞枠<Ref>配信②③</Ref>・審査員特別賞で絞ります</>,
+              <>年度<Ref>配信①</Ref>を選び、必要なら審査状況・受賞枠<Ref>配信②③</Ref>（審査員特別賞も受賞枠に並んでいます）で絞ります</>,
               <>対象人数<Ref>配信④</Ref>を確認します</>,
               <>件名と本文を書きます。<Ref>配信⑤</Ref>のボタンでお名前・会社名を差し込めます</>,
               <strong key="check" className="font-semibold">プレビュー<Ref>配信⑥</Ref>とテスト送信<Ref>配信⑦</Ref>で必ず確認します</strong>,

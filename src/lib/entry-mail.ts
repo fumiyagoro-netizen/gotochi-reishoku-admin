@@ -22,8 +22,10 @@ export interface EntrySegmentFilter {
   /** Entry.prizeLevel exact values to include: "" | "銅賞" | "銀賞" | "金賞" | "最高金賞".
    *  Empty array = no restriction on this axis. */
   prizeLevels: string[];
-  /** true = 審査員特別賞（EntryTitle name="審査員特別賞"）が付いたエントリーだけ。
-   *  年度・審査状況・受賞枠とは「かつ」で効く（受賞枠を選ばなければ、特別賞を受けた全員）。 */
+  /** true = 審査員特別賞（EntryTitle name="審査員特別賞"）が付いたエントリーも対象にする。
+   *  受賞枠と同じ並びの選択肢として「または」で効く（金賞・最高金賞・審査員特別賞を選ぶと、
+   *  そのどれかに当てはまる人全員）。受賞枠を選ばずにこれだけ選ぶと、特別賞を受けた人だけ。
+   *  年度・審査状況とは「かつ」。 */
   specialAward: boolean;
 }
 
@@ -55,6 +57,18 @@ function prizeLevelMatches(raw: string, selected: string[]): boolean {
   return selected.includes(raw || "");
 }
 
+/** 受賞枠の軸: 選んだ受賞枠のどれか、または（選んでいれば）審査員特別賞が付いていれば一致。 */
+function prizeAxisMatches(
+  raw: string,
+  hasSpecialAward: boolean,
+  selected: string[],
+  specialAward: boolean
+): boolean {
+  if (selected.length === 0 && !specialAward) return true;
+  if (specialAward && hasSpecialAward) return true;
+  return selected.length > 0 && prizeLevelMatches(raw, selected);
+}
+
 /**
  * Resolve the deduplicated recipient list for a segment filter.
  * any-match: if ANY of a person's entries (by email) satisfies the filter, they're included once.
@@ -84,8 +98,7 @@ export async function resolveEntrySegment(
   const matched = candidates.filter(
     (e) =>
       reviewStatusMatches(e.reviewStatus, filter.reviewStatuses) &&
-      prizeLevelMatches(e.prizeLevel, filter.prizeLevels) &&
-      (!filter.specialAward || e.titles.length > 0)
+      prizeAxisMatches(e.prizeLevel, e.titles.length > 0, filter.prizeLevels, filter.specialAward)
   );
 
   const byEmail = new Map<

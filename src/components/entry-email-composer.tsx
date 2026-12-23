@@ -64,7 +64,7 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
   const [selectedAwardIds, setSelectedAwardIds] = useState<Set<number>>(new Set());
   const [selectedReviewStatuses, setSelectedReviewStatuses] = useState<Set<string>>(new Set());
   const [selectedPrizeLevels, setSelectedPrizeLevels] = useState<Set<string>>(new Set());
-  // 審査員特別賞を受けた人だけに絞る（年度・審査状況・受賞枠と「かつ」）
+  // 受賞枠の並びにある「審査員特別賞」。選んだ受賞枠と「または」で効く
   const [specialAwardOnly, setSpecialAwardOnly] = useState(false);
 
   const [count, setCount] = useState<number | null>(null);
@@ -256,12 +256,12 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
             .map((o) => o.label)
             .join("・")}`
         : null,
-      selectedPrizeLevels.size > 0
-        ? `受賞枠: ${PRIZE_LEVEL_OPTIONS.filter((o) => selectedPrizeLevels.has(o.value))
-            .map((o) => o.label)
-            .join("・")}`
+      selectedPrizeLevels.size > 0 || specialAwardOnly
+        ? `受賞枠: ${[
+            ...PRIZE_LEVEL_OPTIONS.filter((o) => selectedPrizeLevels.has(o.value)).map((o) => o.label),
+            ...(specialAwardOnly ? ["審査員特別賞"] : []),
+          ].join("・")}`
         : null,
-      specialAwardOnly ? "審査員特別賞: 受賞者のみ" : null,
     ]
       .filter(Boolean)
       .join(" / ");
@@ -455,18 +455,12 @@ export function EntryEmailComposer({ awards }: { awards: Award[] }) {
                     {opt.label}
                   </CheckPill>
                 ))}
-              </div>
-            </div>
-
-            <div>
-              <FieldLabel>審査員特別賞（未選択＝絞り込まない）</FieldLabel>
-              <div className="flex flex-wrap gap-2">
                 <CheckPill checked={specialAwardOnly} onChange={() => setSpecialAwardOnly((v) => !v)}>
-                  審査員特別賞を受けた人だけ
+                  審査員特別賞
                 </CheckPill>
               </div>
               <p className="mt-1.5 text-caption leading-5 text-ink-subtle">
-                選ぶと、上の年度・審査状況・受賞枠に合う人のうち、審査員特別賞を受けた人だけに送ります。受賞枠を選ばなければ、審査員特別賞を受けた人全員です。
+                選んだもののどれかに当てはまる人に送ります（例: 金賞・最高金賞・審査員特別賞を選ぶと、その全員に1通ずつ）。
               </p>
             </div>
 
